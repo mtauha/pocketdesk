@@ -33,6 +33,7 @@ internal sealed class PairingForm : Form
         MinimizeBox = false;
         ClientSize = new Size(440, 560);
         Icon = AppIcon.Window;
+        WindowChrome.Apply(this);
         Font = new Font("Segoe UI", 10f);
 
         var title = new Label { Text = "Scan with your iPhone camera", Font = new Font("Segoe UI Semibold", 14f), AutoSize = false, Height = 36, Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleCenter };

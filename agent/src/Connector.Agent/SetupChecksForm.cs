@@ -14,6 +14,7 @@ internal sealed class SetupChecksForm : Form
         MinimizeBox = false;
         MaximizeBox = false;
         Icon = AppIcon.Window;
+        WindowChrome.Apply(this);
 
         var text = new TextBox
         {

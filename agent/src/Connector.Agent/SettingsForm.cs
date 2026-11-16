@@ -26,6 +26,7 @@ internal sealed class SettingsForm : Form
 
         Text = "Connector";
         Icon = AppIcon.Window;
+        WindowChrome.Apply(this);
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1040, 720);
         MinimumSize = new Size(720, 520);
