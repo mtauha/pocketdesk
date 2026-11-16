@@ -1,0 +1,67 @@
+using System.Net;
+using Connector.Core.Audit;
+using Connector.Core.Locking;
+using Connector.Core.Power;
+using Connector.Core.Status;
+using Connector.Core.Storage;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.StaticFiles;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace Connector.Core.Hosting;
+
+/// <summary>Builds the agent's HTTP host. Kestrel listens on loopback only; `tailscale serve` fronts it (SPEC › Network & trust layout).</summary>
+public static class AgentHost
+{
+    public static WebApplication Build(
+        AgentOptions options,
+        Action<WebApplicationBuilder>? configureBuilder = null,
+        Func<bool>? lockProbe = null)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            ContentRootPath = AppContext.BaseDirectory,
+            WebRootPath = options.WebRootPath,
+        });
+
+        builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, options.Port));
+        builder.Logging.SetMinimumLevel(LogLevel.Warning);
+
+        var database = new Database(options.DatabasePath);
+        database.Migrate();
+
+        builder.Services.AddSingleton(options);
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton(database);
+        builder.Services.AddSingleton<AuditLog>();
+        builder.Services.AddSingleton(new LockMonitor(lockProbe ?? InputDesktop.IsLocked));
+        builder.Services.AddSingleton<RemoteAccessState>();
+        builder.Services.AddSingleton<DisplayKeepAwake>();
+
+        configureBuilder?.Invoke(builder);
+
+        var app = builder.Build();
+
+        app.UseDefaultFiles();
+        app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = SetCacheHeaders });
+
+        app.MapGroup("/api").MapStatus();
+
+        // Unknown API paths are real 404s, never the app shell.
+        app.MapFallback("/api/{**rest}", () => Results.NotFound());
+        // Client-side routes (e.g. /apps/workfolio) load the app shell.
+        app.MapFallbackToFile("{**path:nonfile}", "index.html", new StaticFileOptions { OnPrepareResponse = SetCacheHeaders });
+        return app;
+    }
+
+    /// <summary>Hashed assets are immutable; the shell, manifest and service worker must always revalidate.</summary>
+    private static void SetCacheHeaders(StaticFileResponseContext context)
+    {
+        context.Context.Response.Headers.CacheControl = context.Context.Request.Path.StartsWithSegments("/assets")
+            ? "public, max-age=31536000, immutable"
+            : "no-cache";
+    }
+}

@@ -1,0 +1,299 @@
+# Spec: Mobile Laptop Connector — v0.1
+
+Status: **Approved r3 (2026-11-16)** — review findings + user answers folded in · Sources: [docs/ideas/mobile-laptop-connector.md](docs/ideas/mobile-laptop-connector.md), [spikes/uia-feasibility/FINDINGS.md](spikes/uia-feasibility/FINDINGS.md)
+
+## Assumptions (correct any of these before approval)
+1. Single user, one Windows 11 laptop, one iPhone. No multi-user, no multi-laptop in v0.1.
+2. Both devices are on the user's tailnet under the **same Tailscale account**: laptop node `laptop`, phone node `my-phone`. The tailnet also has a tagged `other-device` whose existing access rules must be preserved. MagicDNS is on; **HTTPS certificates are not yet enabled** (setup step).
+3. Phone client is a home-screen **web app** in Safari on **iOS 26+** (the user's iPhone 15 runs iOS 26). No native app. Newer features are used as progressive enhancements; the baseline is iOS 26.0.
+4. Agent runs **as the logged-in user** (tray app, auto-start at logon), never as a Windows service. Apps running **elevated** (as admin) are unsupported — Windows (UIPI) blocks a non-elevated agent from driving them.
+5. **Power settings required on the laptop** (set during setup, verified by the agent): on AC power, *sleep = never*, *lid close = do nothing*, **turn off display = never**. **The display must stay on for remote access to work.** Slice 0 S5 found that on this Modern Standby laptop, display-off (even manual, even with sleep = never) enters standby immediately and suspends the agent. While remote access is enabled, the agent holds a `PowerRequestDisplayRequired` so the display can't time out, and the setup checks warn if any setting would turn the display off. *Lock* keeps the display on; the lid-closed case depends on S1b.
+6. **.NET 10 (LTS)** SDK will be installed — it is not on the machine today.
+7. **Window stream fallback is v0.2.** The spike showed UI Automation covers the target apps.
+8. Clipboard is **text only** in v0.1.
+
+---
+
+## Objective
+
+Let the user control anything they explicitly allow on their Windows laptop from their iPhone — any app's on-screen controls, files, and system actions — from anywhere, through one calm, minimal interface, with access flowing **only phone → laptop**.
+
+### User stories (v0.1)
+- **Apps.** I open an allowed app on my phone (e.g. Workfolio, Claude Desktop) and see *every* actionable control currently on its screen plus its visible text, and I can operate any of them — e.g. press *Clock out*, type a prompt into Claude and press *Send*.
+- **Pins.** I can pin any control to my phone's home view so frequent actions are one tap.
+- **Files.** I can browse folders I allowed, download a file to my phone, and upload a file into an allowed folder.
+- **System.** I can lock, sleep, toggle keep-awake, shut down / restart, and push/pull clipboard text. (Wake display: pending Slice 0.)
+- **Allowlist.** On the laptop, I choose exactly which apps, folders and system capabilities the phone may see. Nothing else is visible.
+- **Security.** I unlock the phone app with Face ID; the session lasts while I keep using it; powerful actions and sensitive apps ask for Face ID again.
+
+### Non-goals (v0.1)
+Window streaming/tap-through · Terminal · Processes · push notifications · trackpad/keyboard · remote unlock of the Windows lock screen · laptop → phone access · Tailscale Funnel / public internet exposure · macOS/Linux · native iOS app · editing the allowlist from the phone · file rename · elevated apps.
+
+---
+
+## Capability Map
+
+| Module id | Responsibility | Depends on |
+|---|---|---|
+| `slice-0` | **Feasibility slice** — prove the riskiest unknowns on the real devices before building modules | — |
+| `agent-host` | Tray app lifecycle, auto-start, config, SQLite storage, audit log, lock detection, HTTP host, desktop settings window (WebView2) | `slice-0` |
+| `auth` | Phone pairing, WebAuthn passkeys, sessions, step-up, CSRF/origin protection | `agent-host` |
+| `allowlist` | Deny-by-default registry of apps, folders, capabilities; laptop-only admin bridge | `agent-host` |
+| `web-shell` | Shared React app: phone PWA shell (nav, pairing, unlock) + desktop settings UI, design system | `auth`, `allowlist` |
+| `windows` | UIA snapshot of allowed app windows, actions, warm-up/retry, live updates, launch/focus/close, pins | `auth`, `allowlist` |
+| `system` | Lock, sleep, keep-awake, shutdown/restart, clipboard, (wake display) | `auth`, `allowlist` |
+| `files` | Browse, download, upload, delete (to Recycle Bin) within allowed folders | `auth`, `allowlist` |
+
+**Build order:** `slice-0` → `agent-host` → `auth`, `allowlist` → `web-shell` → `windows` → `system` → `files`
+
+---
+
+## `slice-0` — Feasibility Slice (do first)
+
+Throwaway code in `spikes/slice-0/`. Each item ends in a **go / no-go** recorded in `spikes/slice-0/FINDINGS.md`; this spec is updated with the results before module work starts.
+
+| # | Question | How | If no-go |
+|---|---|---|---|
+| S1 | **Long lock:** do UIA reads + actions work after **60+ min locked, display off**, on AC with lid open and lid closed? | Agent-style watcher logs a full generic snapshot of Workfolio + Claude every 60 s while locked; performs a reversible toggle at 60 min. | Spec requires "display may sleep, session not locked" policy, or adds a lock-screen-safe path; success criterion 3 adjusted. |
+| S2 | **Tray-hidden window:** can Workfolio's controls be read/acted on when it is minimized to tray / hidden? Can it be restored via UIA or `ShowWindow`? | Hide Workfolio to tray, snapshot, try restore + snapshot. | Allowlist UI warns "keep window open"; `launch/restore` action documented as required. |
+| S3 | **Real actions:** does UIA `Invoke` on Workfolio *Clock out* actually clock out? Does `ValuePattern.SetValue` on Claude's *Prompt* update app state so *Send* enables and sends? | User-approved real run at end of a workday (Clock out) and in a **throwaway** Claude session (Send). Test unlocked and locked. | Try in order: TextPattern/`SetFocus` + `WM_CHAR`/`WM_PASTE` to the window, clipboard paste via `SendMessage`. Record which works locked. If none works locked, criterion 2 drops the locked requirement. |
+| S4 | **Passkeys + cookies in iOS PWA:** register passkey in Safari on `<laptop>.<tailnet>.ts.net`, Add to Home Screen, sign in again inside the PWA, keep session across app switches; download a file inside the standalone PWA. | Minimal ASP.NET page behind `tailscale serve`. | Fall back to Safari tab (not home-screen) for v0.1, or adjust auth design. |
+| S5 | **Wake display while locked:** can the agent turn a sleeping display back on while the session is locked? | Try `PowerSetRequest(PowerRequestDisplayRequired)` and `SetThreadExecutionState(ES_CONTINUOUS\|ES_DISPLAY_REQUIRED)`; observe. | Cut *wake display* from v0.1; keep keep-awake. |
+
+---
+
+## Tech Stack
+
+| Layer | Choice |
+|---|---|
+| Agent | C# / **.NET 10**, ASP.NET Core minimal APIs (Kestrel), WinForms host for tray icon + **WebView2** settings window |
+| UI Automation | **FlaUI.UIA3** with `CacheRequest` for snapshots |
+| Auth | **Fido2NetLib** (WebAuthn) |
+| Storage | **Microsoft.Data.Sqlite** (allowlist, pins, passkeys, sessions, step-up challenges, audit log); DB file in `%LocalAppData%`, user-only ACL |
+| Frontend | **React 19 + TypeScript + Vite**, `vite-plugin-pwa`, Tailwind CSS v4, TanStack Query |
+| Transport | REST (JSON) for actions; WebSocket for live control snapshots |
+| Networking | Tailscale; `tailscale serve` terminates HTTPS on `<laptop>.<tailnet>.ts.net` and forwards to Kestrel on loopback |
+| Tests | xUnit v3 (agent), Vitest + Testing Library (web), Playwright with iPhone viewport (e2e) |
+
+### Network & trust layout
+```
+iPhone (Safari PWA) ──HTTPS──▶ tailscale serve (laptop:443) ──HTTP──▶ Kestrel 127.0.0.1:47821  [remote API — only listener]
+Desktop settings (WebView2) ──── host object / web messages (in-process, no port) ──▶ admin functions
+```
+- **One network listener only.** There is no admin port; the settings window talks to the agent in-process through WebView2 host objects / `postMessage`. Nothing administrative is reachable over HTTP.
+- **The passkey session is the real gate.** `Tailscale-User-Login` must match the configured owner, but it is **defence in depth only**: Serve strips spoofed headers from network traffic, yet any local process can call the loopback port with a forged header.
+- Every request: exact `Host` match (`<laptop>.<tailnet>.ts.net`); every mutating request and WebSocket upgrade: exact `Origin` match. Forwarded-headers middleware trusts only loopback so Kestrel and Fido2 see the `https://` origin.
+- **Tailnet policy:** laptop tagged `tag:connector` (destination only). Grant **only the `my-phone` node** (a `hosts` alias with its Tailscale IP) → `tag:connector:443`. **No grants from `tag:connector` to anything** — the laptop needs no outbound tailnet access (it can still *answer* the phone; it just can never *start* a connection to it or any other device). Existing `other-device` rules are kept unchanged; the policy edit is shown to the user as a diff before applying. The phone is **not** tagged (Serve does not send identity headers for tagged sources). Policy-file `tests` assert both directions. **Funnel is never enabled** (Funnel traffic carries no identity).
+
+---
+
+## Module Contracts
+
+### `agent-host`
+- Single-instance tray app; auto-start via `HKCU\...\Run`. Tray menu: *Open settings*, *Pause remote access* (rejects all remote requests and ends live sessions), *Quit*.
+- **Setup checks** shown in settings: Tailscale connected, Serve configured, MagicDNS/HTTPS on, power settings per Assumption 5, **Tailscale "Allow incoming connections" on** (`ShieldsUp=false`; Slice 0 finding: with shields up, Tailscale silently drops all inbound traffic regardless of the tailnet policy), **Windows Firewall inbound rule** allowing TCP 443 to `tailscaled.exe` on the laptop's Tailscale address from the phone's Tailscale address (Slice 0 finding: this machine's default inbound action is Block and Tailscale's own rule allows UDP only, so Serve is unreachable without it). The check is read-only; the app shows the exact admin command and never changes firewall settings itself.
+- **Lock detection:** WTS session notifications (`WTSRegisterSessionNotification`) as primary; `OpenInputDesktop` failure or non-`Default` desktop treated as locked. (Spike: `LogonUI.exe` is unreliable.) `GET /api/status` → `{ locked, displayOn, keepAwake, agentVersion, diagnostics }`.
+- **Audit log** records: every state change, every download, every clipboard read, every auth success/failure, pairing, step-up, session start/end/revoke. Fields `{ ts, action, target, result, sessionId, tailscaleLogin, tailscaleNode }`. Viewable in settings; retained 30 days.
+
+### `auth`
+- **Pairing**
+  1. Laptop settings → *Pair phone* shows a QR: `https://<laptop>.<tailnet>.ts.net/pair#<token>` (token in **fragment**, never sent in a URL query; one-time, 5-min expiry).
+  2. Phone opens it in Safari; request must carry the owner `Tailscale-User-Login`.
+  3. Laptop shows **"Pair this device? <tailscale node name>"** — user confirms on the laptop.
+  4. Phone registers a passkey (`userVerification: required`, RP ID = laptop's `ts.net` hostname).
+  5. User adds it to the Home Screen (iOS 26: ⋯ → Share → *Add to Home Screen*; *Open as Web App* is on by default), opens it from the Home Screen, and **signs in again** with one Face ID tap (passkey autofill / conditional mediation). Standalone web-app cookies are isolated from Safari, hence the second sign-in.
+  - **Trusted identity:** the Tailscale account that owns the laptop node (both devices share it). Read automatically at setup and shown for confirmation; nothing for the user to enter.
+  - One paired phone; re-pairing revokes the old passkey and all sessions. Renaming the laptop or tailnet changes the RP ID → re-pair required (shown in settings).
+- **Session**
+  - Created by a passkey assertion. Cookie `__Host-session`, HttpOnly, Secure, SameSite=Strict, Path=/.
+  - **Expires at `lastActivity + 10 min`**, with an **absolute cap of 12 h**.
+  - `lastActivity` updates only on **user-initiated** requests: mutating verbs, and GETs carrying header `X-User-Intent: 1` (sent by the client only on taps/navigation). Background refetch is disabled; WebSocket traffic never counts.
+  - On expiry the server closes any open WebSocket for that session.
+  - Settings has *Revoke phone* and *End all sessions*.
+- **Step-up** — fresh passkey assertion required for:
+  - opening a **sensitive** app (allowlist flag, e.g. Claude Desktop): grants elevation for that app for the rest of the session
+  - file upload, delete
+  - shutdown, restart
+  - closing an app window
+  - clipboard **read**
+  - (v0.2) terminal, process kill/launch
+
+  Mechanism: server generates a random challenge and stores `challenge → { sessionId, method, path, target, paramsHash, expiresAt (60 s) }`; single use; the assertion must match. Upload: step-up authorizes the **start** of an upload bound to destination + filename + size.
+- **CSRF / origin:** exact `Origin` check on mutating requests and WS upgrades; JSON-only request bodies (except upload endpoint, which requires a step-up token); no CORS.
+- **Accepted risk:** iOS lets user verification fall back to the device passcode; a thief who knows the passcode passes Face ID prompts.
+
+### `allowlist`
+Deny by default. Edited only in the desktop settings window (in-process bridge). Entry kinds:
+- **App**
+  - *Packaged (MSIX/Store) apps* — identified by **Package Family Name**, launched by **AUMID** (e.g. Claude Desktop installs under a versioned `WindowsApps` path that changes on every update).
+  - *Unpackaged apps* — identified by **exe path + Authenticode publisher** (unsigned: exe path + SHA-256, re-confirm on change).
+  - Optional window-title pattern. Flag **`sensitive`** (step-up to open).
+- **Folder** — absolute path + mode `read` | `read-write`.
+- **Capability** — toggles: lock, sleep, keep-awake, shutdown/restart, clipboard read, clipboard write, (wake display).
+
+### `windows`
+- `GET /api/apps` → allowed apps `{ appId, name, icon, sensitive, running, windows: [{ windowId, title, state }] }`
+- `GET /api/windows/{windowId}/snapshot` → `{ texts: [...], controls: [{ controlId, type, name, ancestorPath, actions, value?, toggled?, expanded?, enabled }] }`
+  - **Controls** = every on-screen, named element supporting Invoke / Toggle / Value / ExpandCollapse / SelectionItem. **Texts** = visible named Text elements in document order. No app-specific code.
+  - Values of **password fields (`IsPassword`) are never returned or logged.**
+- `POST /api/windows/{windowId}/controls/{controlId}/{invoke|toggle|set-value|expand|collapse|select}` with body `{ expect: { type, name, ancestorPath }, value? }` → `{ ok, snapshotAfter }`
+  - The agent resolves `controlId` (UIA RuntimeId); if stale, re-resolves by `expect`. **If the match is missing, changed, or ambiguous, it fails closed** (`409` + fresh snapshot). It never guesses.
+- **Warm-up & retry (spike):** frame-only first snapshot of Chromium/Electron windows retried up to 3× over 2 s; empty snapshots retried before reporting; after an action the element is re-read (≤ 1 s) before returning.
+- `WS /api/windows/{windowId}/live` → snapshot diffs while the phone has that window open (≤ 1 Hz, `CacheRequest`, worker thread). Polling stops when no client is viewing.
+- **Minimized, hidden and suspended windows (Slice 0 S2):** Electron apps stay readable when hidden to the tray or minimized. If a snapshot comes back empty (frame only), the agent restores the window **without activating it** and retries. If it's still empty, as with WebView2-based apps like WhatsApp or suspended modern Windows apps, the phone shows "This app needs to be in front on the laptop", with a **Bring to front** action (activates the window; this is visible on the laptop). Window streaming (v0.2) is the long-term fallback.
+- **Owned dialogs:** standard file Open/Save dialogs are **not exposed** (they would bypass folder allowlisting); the app shows "a file dialog is open on the laptop". Other owned dialogs/popups of an allowed app are included.
+- Window actions: `launch` (AUMID or exe), `restore/focus`, `minimize`, `close` (step-up).
+- **Pins:** `POST/DELETE /api/pins` `{ appId, expect, label }`; resolved at view time with the same fail-closed rule; unavailable pins are shown as unavailable.
+
+### `system`
+- `POST /api/system/lock` · `POST /api/system/sleep` (confirm: "you will lose remote access until someone wakes the laptop") · `POST /api/system/{shutdown|restart}` (step-up + same warning; restart only restores access after the user logs in) · `PUT /api/system/keep-awake {on}` · `GET/PUT /api/clipboard` (text; read = step-up).
+- Keep-awake: `PowerCreateRequest` + `PowerSetRequest(System|Display)` held by the agent until turned off.
+- **Wake display: cut** (Slice 0 S5 NO-GO). Once the display is off, the laptop is in Modern Standby and the agent is suspended, so there is nothing running to wake it.
+- Each endpoint gated by its capability toggle.
+
+### `files`
+- `GET /api/files?root={id}&path=` (list) · `GET /api/files/content` (download, streamed, range support) · `POST /api/files/upload` (step-up, `read-write` roots only, **≤ 500 MB**, Kestrel body limit raised on this endpoint only) · `DELETE` (step-up; **to Recycle Bin only — if the item cannot be recycled, fail; never delete permanently**).
+- **Downloads on the phone never navigate.** In a Home Screen web app, opening a download URL replaces the app with iOS's file preview, and there's no back button (Slice 0 S4 finding). Downloads are fetched in the background and handed to the iOS share sheet (`navigator.share({ files })`: Save to Files, AirDrop, Open in…). Large files may not fit in memory as one blob; the size limit for share-sheet downloads is to be measured, with chunked or streamed alternatives considered for v0.2.
+- Path safety: reject `:` (alternate data streams), reserved device names, `\\?\` and UNC forms; open a handle and validate the **final path** (`GetFinalPathNameByHandle`) is inside the root before any read/write.
+
+---
+
+## UX Principles (both phone and desktop)
+- **Three tabs on phone:** Apps · Files · System. Pins sit at the top of Apps.
+- Any control reachable in **≤ 3 taps** from opening the app.
+- One design system shared by phone and desktop; follows system light/dark; thumb-sized targets (≥ 44 pt); no dense tables on phone.
+- Every action gives feedback within 300 ms (pending state) and a clear result (done / failed + reason).
+- Explicit states: locked ("Laptop locked — controls may take a moment"), unreachable, paused, control changed (409).
+- Irreversible-for-remote actions (sleep, shutdown, restart) always show what will happen to remote access.
+- The service worker caches only the app shell; **never `/api`**.
+
+### iOS 26 platform features to use (phone)
+Verified against WebKit release notes unless marked *believed*; all used as progressive enhancement.
+
+| Feature | Since | Use in this app |
+|---|---|---|
+| Every Home Screen site opens as a web app by default | iOS 26.0 | Simpler install step in pairing; still ship a manifest (`display: standalone`, icons, `theme_color`) |
+| Anchor Positioning | Safari 26.0 | Control action menus and pin menus anchored to the tapped control, no JS positioning |
+| Scroll-driven animations | Safari 26.0 | Large title that collapses into a compact glass header as you scroll an app's controls |
+| `text-wrap: pretty` | Safari 26.0 | Clean wrapping for long control names and app text |
+| Navigation API | Safari 26.2 | SPA routing with proper back-swipe behaviour; fall back to History API on 26.0/26.1 |
+| View Transitions (same-document) | Safari 18 | Smooth Apps → Window → Control transitions |
+| `<input type="checkbox" switch>` | Safari 18 | Native iOS switch with haptic feedback for Toggle controls and keep-awake |
+| Passkey autofill (conditional mediation) | Safari 16 | One-tap Face ID unlock screen |
+| Popover API + `<dialog>` | Safari 17 | Confirm sheets (sleep / shutdown warnings), step-up prompts |
+| Declarative Web Push | iOS 18.4 | Reserved for v0.2 notifications |
+| Screen Wake Lock | iOS 18.4 in Home Screen apps (*believed*) | Keep the phone screen on while viewing a live window |
+
+**Liquid Glass look:** iOS 26 has no web API for system Liquid Glass. Approximate it with translucent `backdrop-filter` bars and edge-to-edge layout (`viewport-fit=cover` + `env(safe-area-inset-*)`). Fall back to solid surfaces when the user has reduced motion/transparency settings, where detectable.
+
+---
+
+## Commands
+```
+# one-time
+winget install Microsoft.DotNet.SDK.10
+# Tailscale admin console: enable MagicDNS + HTTPS certificates; apply policy (see docs/tailnet-policy.hujson)
+tailscale serve --bg http://127.0.0.1:47821
+
+# agent
+dotnet build agent/Connector.slnx
+dotnet test agent/Connector.slnx --filter "Category!=Uia"
+dotnet test agent/Connector.slnx --filter "Category=Uia"     # needs interactive desktop
+dotnet run --project agent/src/Connector.Agent
+
+# web
+npm --prefix web install
+npm --prefix web run dev          # Vite dev server, proxies /api to 47821
+npm --prefix web run build        # outputs to agent/src/Connector.Agent/wwwroot
+npm --prefix web run lint
+npm --prefix web test
+npm --prefix web run e2e          # Playwright, iPhone 15 viewport, mocked API
+```
+
+## Project Structure
+```
+agent/
+  Connector.slnx
+  src/Connector.Agent/         → tray host, Kestrel setup, WebView2 window + host-object bridge, wwwroot (built web)
+  src/Connector.Core/          → modules: Auth/, Allowlist/, Windows/, System/, Files/, Audit/, Storage/
+  tests/Connector.Core.Tests/  → unit + integration tests
+  tests/UiaFixtureApp/         → tiny WinForms app with known controls, target for Category=Uia tests
+web/
+  src/phone/                   → PWA routes (Apps, Files, System, pairing, unlock)
+  src/desktop/                 → settings routes (Allowlist, Pairing, Sessions, Audit, Setup checks)
+  src/ui/                      → shared design-system components
+  src/lib/api/                 → typed API client (+ desktop bridge client)
+  e2e/                         → Playwright specs
+docs/ideas/                    → one-pagers
+docs/tailnet-policy.hujson     → reference tailnet policy incl. tests
+spikes/                        → throwaway experiments + findings (uia-feasibility, slice-0)
+SPEC.md                        → this file
+```
+
+## Code Style
+C#: file-scoped namespaces, records for DTOs, one endpoint group per module, no business logic in endpoint lambdas.
+```csharp
+namespace Connector.Core.Windows;
+
+public sealed record ControlExpectation(string Type, string Name, string AncestorPath);
+public sealed record ActionRequest(ControlExpectation Expect, string? Value);
+
+public static class WindowsEndpoints
+{
+    public static RouteGroupBuilder MapWindows(this RouteGroupBuilder api)
+    {
+        var g = api.MapGroup("/windows").RequireAuthorization(Policies.Session);
+        g.MapGet("/{windowId}/snapshot", (string windowId, IWindowService svc, CancellationToken ct)
+            => svc.SnapshotAsync(windowId, ct));
+        g.MapPost("/{windowId}/controls/{controlId}/{action}",
+            (string windowId, string controlId, string action, ActionRequest req, IWindowService svc, CancellationToken ct)
+            => svc.ActAsync(windowId, controlId, action, req, ct));
+        return g;
+    }
+}
+```
+TypeScript: strict mode, function components, data via TanStack Query hooks in `lib/api`, no `any`.
+```ts
+export function useSnapshot(windowId: string) {
+  return useQuery({
+    queryKey: ['snapshot', windowId],
+    queryFn: () => api.get<Snapshot>(`/windows/${windowId}/snapshot`, { userIntent: true }),
+    refetchOnWindowFocus: false,
+  });
+}
+```
+Naming: C# PascalCase; TS camelCase; files kebab-case in `web/`; API paths kebab-case.
+
+## Testing Strategy
+- **Unit (xUnit):** session expiry (`lastActivity + 10 min`, 12 h cap, which requests count as activity), step-up challenge binding (wrong session/path/target/params, reuse, expiry), Origin/Host checks, path safety (`..`, junctions, symlinks, ADS, device names, `\\?\`, UNC, case), allowlist matching (PFN, publisher, hash), control re-resolution fail-closed cases. ≥ 80% line coverage on `Connector.Core`.
+- **UIA integration (`Category=Uia`):** against `UiaFixtureApp` — snapshot lists all fixture controls; invoke/toggle/set-value round-trip; stale RuntimeId re-resolve; ambiguous match → 409; password field value never returned.
+- **Security tests:** missing/foreign `Tailscale-User-Login` → 401; wrong `Host`/`Origin` → 403; no session → 401; missing step-up → 403; expired session closes WS; no admin function reachable over HTTP; non-allowlisted app/folder/capability → **404**.
+- **Web (Vitest):** components and hooks with mocked API; activity header only on user intent.
+- **E2E (Playwright, iPhone viewport):** pair → unlock → open app → press control → see result; session expiry; step-up; 409 control-changed flow.
+- **Tailnet policy tests:** `tests` block in the policy file asserting phone → laptop:443 allowed, laptop → phone denied, other devices → laptop denied.
+- **Manual checklist per release:** real iPhone over mobile data: Workfolio *Clock out*, Claude Desktop prompt + *Send* (throwaway session), 60-min locked run, 500 MB file round-trip.
+
+## Boundaries
+- **Always:** check session + allowlist on every remote endpoint; verify Host/Origin; canonicalize and handle-validate paths before any file operation; write an audit entry per the audit list; run unit + security tests before commit; keep phone UI within the UX principles.
+- **Ask first:** adding NuGet/npm dependencies beyond the Tech Stack table; changing ports, auth rules, session timing, step-up list or tailnet policy; anything that runs elevated (admin); pressing real controls in user apps (Slice 0 S3).
+- **Never:** expose any admin function over HTTP; bind Kestrel to a non-loopback interface; enable Tailscale Funnel; store passkeys/sessions in plain files; add any laptop → phone call; return password-field values; delete files permanently; press real controls in user apps in automated tests; commit secrets or tailnet keys.
+
+## Success Criteria (v0.1 is done when)
+1. From the iPhone on **mobile data**, the user opens Workfolio in the PWA, sees its controls (incl. *Clock out*, timer text), and pressing *Clock out* clocks out — verified on the laptop.
+2. From the iPhone, after Face ID for the sensitive app, the user types into Claude Desktop's *Prompt* and presses *Send* in a throwaway session; the message appears in Claude Desktop.
+3. Criterion 1 succeeds after the laptop has been **locked ≥ 60 min with the display on** (display-off = Modern Standby, per Slice 0 S5); criterion 2 likewise.
+4. A non-allowlisted app, folder or capability is **not visible and not callable** (API returns 404).
+5. Tailnet policy `tests` pass: phone → laptop:443 allowed; laptop → phone denied; any other tailnet device → laptop denied.
+6. Session expires exactly 10 min after the last user-initiated request (and at 12 h regardless); upload, delete, shutdown/restart, window close, clipboard read and opening a sensitive app each prompt Face ID.
+7. Over Tailscale on mobile data, across 20 trials measured in the agent's request log: snapshot served **p90 < 1.5 s**; action result returned **p90 < 2 s**.
+8. A **500 MB** file uploads and downloads inside the standalone PWA without corruption (SHA-256 match).
+9. All automated tests green; audit log contains every action, download, clipboard read and auth event from criteria 1–8.
+
+## Open Questions
+1. **Pins in v0.1?** Default: keep (small, big UX win); cut first if v0.1 slips.
+
+## Resolved
+- **Owner identity:** the Tailscale account that owns both `laptop` and `my-phone`; read automatically at setup.
+- **Laptop's other tailnet access:** not needed. `tag:connector` gets no outbound grants.
+- **Slice 0 S3:** approved. A real *Clock out* at the end of a workday, and *Send* in a throwaway Claude session.
+- **Phone OS:** iOS 26+; features listed in *iOS 26 platform features*.

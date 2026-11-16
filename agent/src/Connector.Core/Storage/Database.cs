@@ -1,0 +1,71 @@
+using Microsoft.Data.Sqlite;
+
+namespace Connector.Core.Storage;
+
+/// <summary>SQLite database for allowlist, pins, passkeys, sessions and audit log. Schema is versioned via PRAGMA user_version.</summary>
+public sealed class Database
+{
+    private static readonly string[] Migrations =
+    [
+        // v1: audit log
+        """
+        CREATE TABLE audit_log (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts              TEXT NOT NULL,
+            action          TEXT NOT NULL,
+            target          TEXT NULL,
+            result          TEXT NOT NULL,
+            session_id      TEXT NULL,
+            tailscale_login TEXT NULL,
+            tailscale_node  TEXT NULL
+        );
+        CREATE INDEX ix_audit_log_ts ON audit_log (ts);
+        """,
+    ];
+
+    private readonly string _connectionString;
+
+    public Database(string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        _connectionString = new SqliteConnectionStringBuilder { DataSource = path, Pooling = true }.ToString();
+    }
+
+    public static int SchemaVersion => Migrations.Length;
+
+    public SqliteConnection Open()
+    {
+        var connection = new SqliteConnection(_connectionString);
+        connection.Open();
+        return connection;
+    }
+
+    /// <summary>Applies any migrations not yet applied. Safe to call on every start.</summary>
+    public void Migrate()
+    {
+        using var connection = Open();
+        using (var wal = connection.CreateCommand())
+        {
+            wal.CommandText = "PRAGMA journal_mode = WAL;";
+            wal.ExecuteNonQuery();
+        }
+
+        var current = GetUserVersion(connection);
+        for (var version = current; version < Migrations.Length; version++)
+        {
+            using var tx = connection.BeginTransaction();
+            using var cmd = connection.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = Migrations[version] + $"\nPRAGMA user_version = {version + 1};";
+            cmd.ExecuteNonQuery();
+            tx.Commit();
+        }
+    }
+
+    internal static int GetUserVersion(SqliteConnection connection)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "PRAGMA user_version;";
+        return Convert.ToInt32(cmd.ExecuteScalar());
+    }
+}

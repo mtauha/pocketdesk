@@ -1,0 +1,30 @@
+# .NET
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+
+# Web
+node_modules/
+web/dist/
+web/dev-dist/
+*.tsbuildinfo
+
+# Generated: web build output copied into the agent
+agent/src/Connector.Agent/wwwroot/
+
+# Local data, logs and captures (may contain device details)
+spikes/**/logs/
+spikes/slice-0/s4-passkey/creds.json
+*.pcap
+*.etl
+*.db
+*.db-shm
+*.db-wal
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

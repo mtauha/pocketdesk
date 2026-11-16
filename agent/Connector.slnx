@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Connector.Agent/Connector.Agent.csproj" />
+    <Project Path="src/Connector.Core/Connector.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Connector.Core.Tests/Connector.Core.Tests.csproj" />
+  </Folder>
+</Solution>
