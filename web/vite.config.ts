@@ -33,6 +33,10 @@ export default defineConfig({
         // App shell only. Never cache or intercept the API (SPEC › UX Principles).
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [],
+        // A new version takes over immediately and old shells are deleted, so the phone never runs a stale UI.
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
       },
     }),
   ],

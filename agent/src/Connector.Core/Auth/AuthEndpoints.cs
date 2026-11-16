@@ -121,8 +121,11 @@ public static class AuthEndpoints
             return Results.Json(new { ok = true });
         });
 
-        auth.MapGet("/session", (HttpContext http, SessionStore sessions, PasskeyStore passkeys) =>
+        auth.MapGet("/session", (HttpContext http, SessionStore sessions, PasskeyStore passkeys, Hosting.AgentOptions options) =>
         {
+            // Development loopback (CONNECTOR_DEV=1, 127.0.0.1/localhost only): the API already skips sessions, so report
+            // signed in to let the phone UI be previewed in a desktop browser. Never true via tailscale serve.
+            if (SessionMiddleware.IsDevLoopback(http, options)) return Results.Json(new SessionInfo(true, true, null));
             var session = sessions.Validate(http.Request.Cookies[SessionMiddleware.CookieName]);
             return Results.Json(new SessionInfo(session is not null, passkeys.HasAny(), session?.ExpiresAt));
         });

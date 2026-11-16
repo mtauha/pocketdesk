@@ -33,6 +33,85 @@ label:has(> [role='switch']) {
   cursor: pointer;
 }
 
+/* ---- Phone shell: glass bars and the collapsing large title (iOS 26 scroll-driven animations) ---- */
+.glass {
+  background: color-mix(in srgb, var(--color-surface) 72%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.compact-title { opacity: 0; }
+
+/* The header is invisible at rest and only turns into a glass bar once content scrolls under it. Base styles are the
+   transparent state, so a page too short to scroll (inactive scroll timeline) never shows an empty bar. */
+.header-surface {
+  background: transparent;
+  border-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Each piece animates as its own layer during screen changes; the tab bar stays put instead of cross-fading. */
+.tab-bar { view-transition-name: tab-bar; }
+::view-transition-old(tab-bar),
+::view-transition-new(tab-bar) { animation: none; }
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: 180ms; }
+
+@supports (animation-timeline: scroll()) {
+  .header-surface {
+    animation: header-in linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 48px;
+  }
+  .large-title {
+    transform-origin: left bottom;
+    animation: large-title-out linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 56px;
+  }
+  .compact-title {
+    animation: compact-title-in linear both;
+    animation-timeline: scroll(root);
+    animation-range: 36px 64px;
+  }
+}
+
+@keyframes header-in {
+  to {
+    background-color: color-mix(in srgb, var(--color-surface) 72%, transparent);
+    border-color: color-mix(in srgb, var(--color-muted) 20%, transparent);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: saturate(180%) blur(20px);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  @keyframes header-in {
+    to { background-color: var(--color-surface); border-color: color-mix(in srgb, var(--color-muted) 20%, transparent); }
+  }
+}
+@keyframes large-title-out {
+  to { opacity: 0; transform: translateY(-6px) scale(0.94); }
+}
+@keyframes compact-title-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) { animation: none; }
+}
+
 :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;

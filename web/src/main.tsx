@@ -7,12 +7,25 @@ import { isDesktop } from './lib/bridge'
 import './index.css'
 
 // The offline app shell is for the phone. The laptop settings window loads local files and needs no service worker.
-if (!isDesktop()) registerSW({ immediate: true })
+// It checks for a new version every time the app comes back to the foreground (a Home Screen app is rarely
+// "reloaded"), and reloads once the new version has taken over.
+if (!isDesktop()) {
+  registerSW({
+    immediate: true,
+    onRegisteredSW(_url, registration) {
+      if (!registration) return
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') void registration.update()
+      })
+    },
+  })
+}
 
 // Background refetching would count as activity and keep sessions alive (SPEC › auth › Session), so it is off.
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { refetchOnWindowFocus: false, refetchOnReconnect: false, retry: 1 },
+    // staleTime: coming back to a screen shows what's already loaded instead of flashing a reload.
+    queries: { refetchOnWindowFocus: false, refetchOnReconnect: false, retry: 1, staleTime: 15_000 },
   },
 })
 

@@ -3,19 +3,21 @@ using System.Runtime.InteropServices;
 namespace Connector.Agent;
 
 /// <summary>
-/// Colours a window's title bar in Connector blue (Windows 11 DWM). On older Windows the attributes are ignored and
-/// the default title bar is shown.
+/// Seamless dark title bar (Windows 11 DWM): the caption matches the app's surface colour, the title is soft
+/// off-white, and a thin muted-navy border is the only hint of the accent. Older Windows ignores these attributes.
 /// </summary>
 internal static class WindowChrome
 {
-    private const int DwmwaUseImmersiveDarkMode = 20; // white caption buttons
+    private const int DwmwaUseImmersiveDarkMode = 20; // light caption-button glyphs
     private const int DwmwaBorderColor = 34;
     private const int DwmwaCaptionColor = 35;
     private const int DwmwaTextColor = 36;
 
-    public static readonly Color Accent = Color.FromArgb(10, 124, 255);
+    public static readonly Color Surface = Color.FromArgb(15, 17, 21);     // --color-surface (dark)
+    public static readonly Color Title = Color.FromArgb(214, 216, 222);    // softer than pure white
+    public static readonly Color Border = Color.FromArgb(29, 58, 102);     // muted navy, from the accent family
 
-    /// <summary>Applies the blue title bar now (if the handle exists) and whenever the handle is recreated.</summary>
+    /// <summary>Applies the title bar now (if the handle exists) and whenever the handle is recreated.</summary>
     public static void Apply(Form form)
     {
         if (form.IsHandleCreated) Paint(form.Handle);
@@ -25,9 +27,9 @@ internal static class WindowChrome
     private static void Paint(IntPtr hwnd)
     {
         Set(hwnd, DwmwaUseImmersiveDarkMode, 1);
-        Set(hwnd, DwmwaCaptionColor, ColorRef(Accent));
-        Set(hwnd, DwmwaBorderColor, ColorRef(Accent));
-        Set(hwnd, DwmwaTextColor, ColorRef(Color.White));
+        Set(hwnd, DwmwaCaptionColor, ColorRef(Surface));
+        Set(hwnd, DwmwaBorderColor, ColorRef(Border));
+        Set(hwnd, DwmwaTextColor, ColorRef(Title));
     }
 
     private static int ColorRef(Color c) => c.R | (c.G << 8) | (c.B << 16);

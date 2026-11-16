@@ -186,6 +186,21 @@ public class RemoteGuardTests
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Dev_preview_session_is_only_reported_on_loopback_with_the_flag()
+    {
+        await using var dev = await TestAgent.StartAsync(devLoopback: true);
+        await using var normal = await TestAgent.StartAsync();
+
+        using var devLoop = await dev.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/auth/session", host: "127.0.0.1:47821", login: null, origin: null));
+        using var devPublic = await dev.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/auth/session", origin: null));
+        using var normalPublic = await normal.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/auth/session", origin: null));
+
+        Assert.Contains("\"signedIn\":true", await devLoop.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Contains("\"signedIn\":false", await devPublic.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Contains("\"signedIn\":false", await normalPublic.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
     // ---- Audit --------------------------------------------------------------------------------------------
 
     [Fact]

@@ -43,6 +43,15 @@
 - Verified on the laptop by the user: allowed Claude, Terminal (Face ID), Workfolio, Invisiwind; keep-awake on; re-pair via revoke. 154 agent + 19 web tests.
 - Gaps for later: UWP apps hosted by ApplicationFrameHost (e.g. Settings) are listed under the host, not the app; window list takes ~0.5–2 s (signature checks, cached per exe).
 
-## M6 phone shell — next (break down before starting)
+## M6 phone shell — done
+- [x] T6.1 Read-only phone API (session required, allowlist-filtered): `GET /api/apps`, `/api/apps/{id}`, `/api/folders`, `/api/system`
+- [x] T6.2 Shell: Apps · Files · System glass tab bar, collapsing large title (scroll-driven, transparent at rest), safe areas, reduced-transparency fallback
+- [x] T6.3 Router on the Navigation API (History fallback), view transitions skipped when Safari already animated (swipe-back), tab bar excluded from cross-fade, manual scroll
+- [x] T6.4 Session expiry → unlock screen (401 event + re-check on return); service worker updates apply immediately and are checked on every return
+- [x] T6.5 Honest placeholders for M7 (app controls), M8 (system actions), M9 (files)
+- Dev-only `CONNECTOR_DEV=1` loopback preview reports signed-in (never via Serve; tested). Seamless dark title bar on laptop windows.
+- 163 agent + 24 web tests. Back-navigation fix not yet re-checked on the iPhone.
+
+## M7 windows (app controls) — next (break down before starting)
 
 ## M3+ — broken down when M2 lands

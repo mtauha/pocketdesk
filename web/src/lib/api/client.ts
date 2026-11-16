@@ -1,5 +1,8 @@
 /** Typed fetch wrapper for the agent API. */
 
+/** Fired on window when an API call finds the session gone. */
+export const SIGNED_OUT_EVENT = 'connector:signed-out'
+
 export class ApiError extends Error {
   readonly status: number
 
@@ -29,6 +32,8 @@ async function request<T>(method: string, path: string, body: unknown, options: 
     signal: options.signal,
   })
   if (!response.ok) {
+    // An expired or revoked session: let the app fall back to the Face ID unlock screen.
+    if (response.status === 401 && !path.startsWith('/auth/')) dispatchEvent(new Event(SIGNED_OUT_EVENT))
     throw new ApiError(response.status, `${method} ${path} failed with ${response.status}`)
   }
   return (await response.json()) as T

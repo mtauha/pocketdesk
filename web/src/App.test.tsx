@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 
@@ -14,19 +14,21 @@ function renderApp() {
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
-/** Routes fetch calls by path. */
+/** Routes fetch calls by path; values may be functions so a route can change between calls. */
 function stubApi(routes: Record<string, () => Response>) {
   const fetchMock = vi.fn((url: string) => Promise.resolve((routes[url] ?? (() => json({ error: 'not found' }, 404)))()))
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
 }
 
+const signedIn = () => json({ signedIn: true, paired: true, expiresAt: '2026-11-16T12:10:00Z' })
+
 afterEach(() => {
   vi.unstubAllGlobals()
   history.replaceState(null, '', '/')
 })
 
-describe('App shell', () => {
+describe('Signed-out states', () => {
   it('asks to pair when the laptop has no passkey', async () => {
     stubApi({ '/api/auth/session': () => json({ signedIn: false, paired: false, expiresAt: null }) })
     renderApp()
@@ -39,17 +41,7 @@ describe('App shell', () => {
     expect(await screen.findByRole('button', { name: 'Unlock with Face ID' })).toBeInTheDocument()
   })
 
-  it('shows laptop status when signed in', async () => {
-    stubApi({
-      '/api/auth/session': () => json({ signedIn: true, paired: true, expiresAt: '2026-11-16T12:10:00Z' }),
-      '/api/status': () => json({ locked: true, remotePaused: false, keepDisplayOn: true, agentVersion: '0.1.0' }),
-    })
-    renderApp()
-    expect(await screen.findByText('Locked')).toBeInTheDocument()
-    expect(screen.getByText('v0.1.0')).toBeInTheDocument()
-  })
-
-  it('does not mark background reads as user intent', async () => {
+  it('does not mark the session check as user intent', async () => {
     const fetchMock = stubApi({ '/api/auth/session': () => json({ signedIn: false, paired: false, expiresAt: null }) })
     renderApp()
     await screen.findByText(/isn't paired yet/)
@@ -61,6 +53,84 @@ describe('App shell', () => {
     stubApi({ '/api/auth/session': () => new Response('', { status: 502 }) })
     renderApp()
     expect(await screen.findByText(/Laptop unreachable/)).toBeInTheDocument()
+  })
+})
+
+describe('Phone shell', () => {
+  const apps = [
+    { id: 'a1', name: 'Workfolio', sensitive: false, running: true, windows: [{ title: 'Workfolio' }] },
+    { id: 'a2', name: 'Claude', sensitive: true, running: false, windows: [] },
+  ]
+
+  it('opens on Apps with only allowed apps, running state and Face ID badge', async () => {
+    stubApi({ '/api/auth/session': signedIn, '/api/apps': () => json(apps) })
+    renderApp()
+
+    expect(await screen.findByRole('button', { name: /Workfolio/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Claude.*Face ID.*Not running/ })).toBeInTheDocument()
+    expect(screen.getByText('Face ID')).toBeInTheDocument()
+    expect(screen.getByText('Not running')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Apps' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('switches tabs and updates the address', async () => {
+    stubApi({
+      '/api/auth/session': signedIn,
+      '/api/apps': () => json(apps),
+      '/api/folders': () => json([{ id: 'f1', name: 'Reports', path: 'D:\\Reports', mode: 'read-write', available: true }]),
+      '/api/system': () => json({ locked: false, keepAwake: true, capabilities: { lock: true } }),
+    })
+    renderApp()
+    await screen.findByText('Claude')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Files' }))
+    expect(await screen.findByText('Reports')).toBeInTheDocument()
+    expect(screen.getByText('Read & write')).toBeInTheDocument()
+    expect(location.pathname).toBe('/files')
+
+    fireEvent.click(screen.getByRole('button', { name: 'System' }))
+    expect(await screen.findByText('Lock')).toBeInTheDocument()
+    expect(screen.getByText('Unlocked')).toBeInTheDocument()
+  })
+
+  it('opens an app and goes back', async () => {
+    stubApi({ '/api/auth/session': signedIn, '/api/apps': () => json(apps), '/api/apps/a1': () => json(apps[0]) })
+    renderApp()
+
+    fireEvent.click(await screen.findByRole('button', { name: /Workfolio/ }))
+
+    expect(await screen.findByText('Running on the laptop')).toBeInTheDocument()
+    expect(location.pathname).toBe('/apps/a1')
+    expect(screen.getByRole('button', { name: 'Apps' , current: false })).toBeInTheDocument()
+  })
+
+  it('shows empty states that point to laptop settings', async () => {
+    stubApi({ '/api/auth/session': signedIn, '/api/apps': () => json([]) })
+    renderApp()
+    expect(await screen.findByText('No apps allowed yet.')).toBeInTheDocument()
+  })
+
+  it('falls back to the unlock screen when the session expires', async () => {
+    let session = signedIn
+    stubApi({
+      '/api/auth/session': () => session(),
+      '/api/apps': () => {
+        session = () => json({ signedIn: false, paired: true, expiresAt: null })
+        return json({ error: 'signin-required' }, 401)
+      },
+    })
+    renderApp()
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Unlock with Face ID' })).toBeInTheDocument())
+  })
+
+  it('marks screen loads as user intent', async () => {
+    const fetchMock = stubApi({ '/api/auth/session': signedIn, '/api/apps': () => json(apps) })
+    renderApp()
+    await screen.findByText('Claude')
+
+    const appsCall = fetchMock.mock.calls.find((c) => c[0] === '/api/apps') as unknown as [string, RequestInit]
+    expect((appsCall[1].headers as Record<string, string>)['X-User-Intent']).toBe('1')
   })
 })
 

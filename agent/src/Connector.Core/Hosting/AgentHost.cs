@@ -4,6 +4,7 @@ using Connector.Core.Audit;
 using Connector.Core.Auth;
 using Microsoft.AspNetCore.Routing;
 using Connector.Core.Locking;
+using Connector.Core.Phone;
 using Connector.Core.Security;
 using Microsoft.AspNetCore.HttpOverrides;
 using Connector.Core.Power;
@@ -73,6 +74,7 @@ public static class AgentHost
         var api = app.MapGroup("/api");
         api.MapStatus();
         api.MapAuth();
+        api.MapPhone();
         configureApi?.Invoke(api);
 
         // Unknown API paths are real 404s, never the app shell.

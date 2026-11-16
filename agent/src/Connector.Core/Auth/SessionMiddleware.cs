@@ -21,7 +21,7 @@ public sealed class SessionMiddleware(RequestDelegate next, SessionStore session
     public async Task InvokeAsync(HttpContext context)
     {
         var path = context.Request.Path;
-        if (!path.StartsWithSegments("/api") || IsAnonymous(path) || IsDevLoopback(context))
+        if (!path.StartsWithSegments("/api") || IsAnonymous(path) || IsDevLoopback(context, options))
         {
             await next(context);
             return;
@@ -47,6 +47,6 @@ public sealed class SessionMiddleware(RequestDelegate next, SessionStore session
 
     private static bool IsAnonymous(PathString path) => AnonymousPrefixes.Any(p => path.StartsWithSegments(p));
 
-    private bool IsDevLoopback(HttpContext context) =>
+    internal static bool IsDevLoopback(HttpContext context, AgentOptions options) =>
         options.AllowLoopbackForDevelopment && context.Request.Host.Host is "127.0.0.1" or "localhost" or "[::1]";
 }
