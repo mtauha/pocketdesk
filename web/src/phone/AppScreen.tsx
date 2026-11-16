@@ -1,0 +1,232 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useState, type ReactNode } from 'react'
+import { ApiError } from '../lib/api/client'
+import { useApp } from '../lib/api/phone'
+import { focusWindow, launchApp, unlockApp, useAct, useSnapshot, type Control, type ControlAction } from '../lib/api/windows'
+import { Button } from '../ui/Button'
+import { Switch } from '../ui/Switch'
+import { ScreenHeader } from './ScreenHeader'
+
+type Notice = { tone: 'ok' | 'warn'; text: string } | null
+
+/** One allowed app: its live text and every control on screen (SPEC › windows). */
+export function AppDetailScreen({ id }: { id: string }) {
+  const client = useQueryClient()
+  const app = useApp(id)
+  const [chosen, setChosen] = useState<string>()
+  const windows = app.data?.windows ?? []
+  const windowId = chosen && windows.some((w) => w.id === chosen) ? chosen : windows[0]?.id
+  const snapshot = useSnapshot(id, windowId, true)
+  const [busy, setBusy] = useState('')
+  const [notice, setNotice] = useState<Notice>(null)
+  const [filter, setFilter] = useState('')
+  const [showAllText, setShowAllText] = useState(false)
+
+  const faceIdRequired = snapshot.error instanceof ApiError && snapshot.error.code === 'face-id-required'
+  const refreshAll = () => void client.invalidateQueries({ queryKey: ['apps'] })
+
+  async function run(label: string, work: () => Promise<void>) {
+    setBusy(label)
+    setNotice(null)
+    try {
+      await work()
+    } catch (e) {
+      setNotice({ tone: 'warn', text: e instanceof Error && e.name === 'NotAllowedError' ? 'Face ID was cancelled.' : 'That didn’t work. Try again.' })
+    } finally {
+      setBusy('')
+    }
+  }
+
+  return (
+    <>
+      <ScreenHeader title={app.data?.name ?? 'App'} back={{ label: 'Apps', path: '/apps' }} />
+      {app.isPending && <p className="text-muted">Loading…</p>}
+      {app.isError && <p className="text-danger">This app isn't available.</p>}
+
+      {app.data && !app.data.running && (
+        <Card>
+          <p className="mb-3 text-muted">{app.data.name} isn't running on the laptop.</p>
+          <Button disabled={busy !== ''} onClick={() => run('launch', async () => { await launchApp(id); setTimeout(refreshAll, 2500) })}>
+            {busy === 'launch' ? 'Opening…' : 'Open on laptop'}
+          </Button>
+        </Card>
+      )}
+
+      {windows.length > 1 && (
+        <div className="mb-4 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Windows">
+          {windows.map((w) => (
+            <button
+              key={w.id}
+              type="button"
+              role="tab"
+              aria-selected={w.id === windowId}
+              onClick={() => setChosen(w.id)}
+              className={`max-w-56 shrink-0 truncate rounded-full px-3 py-1.5 text-sm transition-colors ${w.id === windowId ? 'bg-accent text-white' : 'bg-card text-muted hover:text-ink'}`}
+            >
+              {w.title}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {faceIdRequired && (
+        <Card>
+          <p className="mb-3 text-muted">{app.data?.name} is protected. Unlock it with Face ID to see and use its controls.</p>
+          <Button disabled={busy !== ''} onClick={() => run('unlock', async () => { await unlockApp(id); await snapshot.refetch() })}>
+            {busy === 'unlock' ? 'Waiting for Face ID…' : 'Unlock with Face ID'}
+          </Button>
+        </Card>
+      )}
+
+      {snapshot.isError && !faceIdRequired && app.data?.running && <p className="mb-4 text-danger">Couldn't read this window.</p>}
+
+      {snapshot.data?.frameOnly && (
+        <Card>
+          <p className="mb-3 text-muted">This app isn't showing its controls right now. Bringing it to the front on the laptop usually fixes that.</p>
+          <Button variant="secondary" disabled={busy !== ''} onClick={() => run('focus', async () => { await focusWindow(id, windowId!); await snapshot.refetch() })}>
+            {busy === 'focus' ? 'Bringing to front…' : 'Bring to front on laptop'}
+          </Button>
+        </Card>
+      )}
+
+      {notice && (
+        <p role="status" className={`mb-4 rounded-xl px-4 py-2.5 text-sm ${notice.tone === 'ok' ? 'bg-ok/15 text-ok' : 'bg-danger/15 text-danger'}`}>{notice.text}</p>
+      )}
+
+      {snapshot.data && !snapshot.data.frameOnly && windowId && (
+        <>
+          {snapshot.data.texts.length > 0 && (
+            <Section title="On screen">
+              <div className="px-4 py-3 text-[15px] leading-relaxed">
+                {(showAllText ? snapshot.data.texts : snapshot.data.texts.slice(0, 8)).map((t, i) => (
+                  <p key={`${i}-${t}`} className="[overflow-wrap:anywhere]">{t}</p>
+                ))}
+                {snapshot.data.texts.length > 8 && (
+                  <button type="button" onClick={() => setShowAllText(!showAllText)} className="mt-2 text-sm text-accent">
+                    {showAllText ? 'Show less' : `Show all ${snapshot.data.texts.length}`}
+                  </button>
+                )}
+              </div>
+            </Section>
+          )}
+
+          <Section title="Controls">
+            {snapshot.data.controls.length > 12 && (
+              <div className="border-b border-muted/15 px-4 py-2">
+                <input
+                  type="search"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  placeholder="Filter controls"
+                  aria-label="Filter controls"
+                  className="min-h-10 w-full rounded-lg bg-surface px-3 text-[16px]"
+                />
+              </div>
+            )}
+            {snapshot.data.controls
+              .filter((c) => !filter || c.name.toLowerCase().includes(filter.toLowerCase()))
+              .map((c) => (
+                <ControlRow
+                  key={`${c.controlId}-${c.ancestorPath}-${c.name}`}
+                  control={c}
+                  appId={id}
+                  windowId={windowId}
+                  busy={busy === c.controlId}
+                  onStart={() => { setBusy(c.controlId); setNotice(null) }}
+                  onDone={(n) => { setBusy(''); setNotice(n) }}
+                />
+              ))}
+            {snapshot.data.controls.length === 0 && <p className="px-4 py-4 text-muted">No controls on screen.</p>}
+          </Section>
+        </>
+      )}
+    </>
+  )
+}
+
+function ControlRow({ control, appId, windowId, busy, onStart, onDone }: {
+  control: Control; appId: string; windowId: string; busy: boolean; onStart: () => void; onDone: (n: Notice) => void
+}) {
+  const act = useAct(appId, windowId)
+  const [text, setText] = useState(control.value ?? '')
+  const disabled = !control.enabled || busy
+
+  async function perform(action: ControlAction, value?: string) {
+    onStart()
+    const r = await act(control, action, value)
+    onDone(
+      r.ok
+        ? { tone: 'ok', text: `Done: ${control.name}` }
+        : r.reason === 'control-changed'
+          ? { tone: 'warn', text: 'That changed on the laptop — refreshed. Check and try again.' }
+          : r.reason === 'not-supported'
+            ? { tone: 'warn', text: 'That control can’t do that right now.' }
+            : { tone: 'warn', text: 'Couldn’t reach the laptop.' },
+    )
+  }
+
+  const label = (
+    <div className="min-w-0 flex-1">
+      <p className="text-[16px] [overflow-wrap:anywhere]">{control.name}</p>
+      <p className="text-xs text-muted">{busy ? 'Working…' : control.type}</p>
+    </div>
+  )
+  const row = `flex min-h-13 w-full items-center gap-3 border-b border-muted/15 px-4 py-2.5 text-left last:border-b-0 ${control.enabled ? '' : 'opacity-40'}`
+
+  if (control.actions.includes('set-value')) {
+    return (
+      <div className={`${row} flex-col items-stretch`}>
+        {label}
+        <div className="flex gap-2">
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={text.length > 60 ? 3 : 1}
+            aria-label={control.name}
+            disabled={disabled}
+            className="min-h-10 flex-1 resize-none rounded-lg bg-surface px-3 py-2 text-[16px]"
+          />
+          <button type="button" disabled={disabled} onClick={() => perform('set-value', text)} className="shrink-0 rounded-lg bg-accent px-4 text-sm font-semibold text-white disabled:opacity-40">
+            Set
+          </button>
+        </div>
+      </div>
+    )
+  }
+  if (control.actions.includes('toggle')) {
+    return (
+      <div className={row}>
+        {label}
+        <Switch label={control.name} checked={control.toggled ?? false} disabled={disabled} onChange={() => perform('toggle')} />
+      </div>
+    )
+  }
+  if (control.actions.includes('expand')) {
+    return (
+      <button type="button" disabled={disabled} className={`${row} transition-colors hover:bg-muted/10 active:bg-muted/20`} onClick={() => perform(control.expanded ? 'collapse' : 'expand')}>
+        {label}
+        <span className="text-sm text-accent">{control.expanded ? 'Collapse' : 'Expand'}</span>
+      </button>
+    )
+  }
+  const primary: ControlAction = control.actions.includes('invoke') ? 'invoke' : 'select'
+  return (
+    <button type="button" disabled={disabled} className={`${row} transition-colors hover:bg-muted/10 active:bg-muted/20`} onClick={() => perform(primary)}>
+      {label}
+      {control.selected ? <span className="text-accent" aria-label="Selected">✓</span> : <span className="text-sm text-accent">{primary === 'invoke' ? 'Press' : 'Select'}</span>}
+    </button>
+  )
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="mb-6">
+      <h2 className="mb-1.5 px-4 text-xs font-medium tracking-wide text-muted uppercase">{title}</h2>
+      <div className="overflow-hidden rounded-2xl bg-card">{children}</div>
+    </section>
+  )
+}
+
+function Card({ children }: { children: ReactNode }) {
+  return <section className="mb-4 rounded-2xl bg-card p-4">{children}</section>
+}

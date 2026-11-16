@@ -5,11 +5,17 @@ export const SIGNED_OUT_EVENT = 'connector:signed-out'
 
 export class ApiError extends Error {
   readonly status: number
+  /** Error code from the agent's JSON body (e.g. "face-id-required"), when present. */
+  readonly code: string | undefined
+  /** Parsed JSON body of the error response, when present. */
+  readonly body: unknown
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: string, body?: unknown) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.code = code
+    this.body = body
   }
 }
 
@@ -34,7 +40,9 @@ async function request<T>(method: string, path: string, body: unknown, options: 
   if (!response.ok) {
     // An expired or revoked session: let the app fall back to the Face ID unlock screen.
     if (response.status === 401 && !path.startsWith('/auth/')) dispatchEvent(new Event(SIGNED_OUT_EVENT))
-    throw new ApiError(response.status, `${method} ${path} failed with ${response.status}`)
+    const body: unknown = await response.json().catch(() => undefined)
+    const code = typeof body === 'object' && body !== null && 'error' in body ? String((body as { error: unknown }).error) : undefined
+    throw new ApiError(response.status, `${method} ${path} failed with ${response.status}`, code, body)
   }
   return (await response.json()) as T
 }

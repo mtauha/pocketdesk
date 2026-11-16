@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from './client'
 
-export interface PhoneApp { id: string; name: string; sensitive: boolean; running: boolean; windows: { title: string }[] }
+export interface PhoneApp { id: string; name: string; sensitive: boolean; running: boolean; windows: { id: string; title: string }[] }
 export interface PhoneFolder { id: string; name: string; path: string; mode: 'read' | 'read-write'; available: boolean }
 export interface PhoneSystem { locked: boolean; keepAwake: boolean; capabilities: Record<string, boolean> }
 

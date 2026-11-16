@@ -54,7 +54,7 @@ public sealed class AppIdentityResolver
         if (aumid is null) return null;
         try
         {
-            var name = Windows.ApplicationModel.AppInfo.GetFromAppUserModelId(aumid).DisplayInfo.DisplayName;
+            var name = global::Windows.ApplicationModel.AppInfo.GetFromAppUserModelId(aumid).DisplayInfo.DisplayName;
             return string.IsNullOrWhiteSpace(name) ? null : name;
         }
         catch (Exception ex) when (ex is ArgumentException or COMException or UnauthorizedAccessException)

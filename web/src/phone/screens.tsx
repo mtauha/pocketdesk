@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useApp, useApps, useFolders, useSystem } from '../lib/api/phone'
+import { useApps, useFolders, useSystem } from '../lib/api/phone'
 import { navigate } from '../lib/router'
 import { Button } from '../ui/Button'
 import { ScreenHeader } from './ScreenHeader'
@@ -68,37 +68,6 @@ export function AppsScreen() {
           </Row>
         ))}
       </Group>
-    </>
-  )
-}
-
-export function AppDetailScreen({ id }: { id: string }) {
-  const app = useApp(id)
-  const name = app.data?.name ?? 'App'
-  return (
-    <>
-      <ScreenHeader title={name} back={{ label: 'Apps', path: '/apps' }} />
-      {app.isPending && <p className="text-muted">Loading…</p>}
-      {app.isError && <p className="text-danger">This app isn't available.</p>}
-      {app.data && (
-        <>
-          <Group footer={app.data.sensitive ? 'Face ID will be asked before its controls open.' : undefined}>
-            <Row>
-              <p className="text-muted">Status</p>
-              <p className="text-[17px]">{app.data.running ? 'Running on the laptop' : 'Not running'}</p>
-            </Row>
-            {app.data.windows.map((w, i) => (
-              <Row key={`${w.title}-${i}`}>
-                <p className="text-muted">Window</p>
-                <p className="truncate text-[17px]">{w.title}</p>
-              </Row>
-            ))}
-          </Group>
-          <Group>
-            <p className="px-4 py-4 text-muted">This app's buttons and fields will appear here in the next update.</p>
-          </Group>
-        </>
-      )}
     </>
   )
 }

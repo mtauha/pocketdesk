@@ -52,6 +52,16 @@
 - Dev-only `CONNECTOR_DEV=1` loopback preview reports signed-in (never via Serve; tested). Seamless dark title bar on laptop windows.
 - 163 agent + 24 web tests. Back-navigation fix not yet re-checked on the iPhone.
 
-## M7 windows (app controls) — next (break down before starting)
+## M7 windows (app controls) — done (pins + window close deferred)
+- [x] FlaUI UIA3 snapshot in one cached subtree fetch: 55–270 ms for Workfolio/Claude/Slack (spike was 1–3.7 s); 8 s UIA timeout, frame-only retry, restore-without-activate for minimized
+- [x] Generic controls (invoke / toggle / set-value / expand-collapse / select) + visible text; password values never read; typed text never audited
+- [x] Fail-closed resolver (runtime id must still match type+name+ancestor path; else unique expectation; else 409 + fresh snapshot)
+- [x] Window ownership check on every request (window must belong to a running process of that allowed app)
+- [x] Sensitive apps: `POST /apps/{id}/unlock` with step-up grants per-session elevation; launch (AUMID / exe) and bring-to-front
+- [x] Phone app screen: live text + native controls, 2 s background refresh (not user intent), window picker, filter, Face ID / open / bring-to-front states
+- Deviation: polling instead of the spec's WebSocket (simpler; ≤ 0.5 Hz). Pins and window close → later.
+- 178 agent + 27 web tests. Not yet tried on the iPhone.
+
+## M8 system actions — next
 
 ## M3+ — broken down when M2 lands

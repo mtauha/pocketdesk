@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Connector.Core.Phone;
 
-public sealed record PhoneWindow(string Title);
+public sealed record PhoneWindow(string Id, string Title);
 public sealed record PhoneApp(string Id, string Name, bool Sensitive, bool Running, IReadOnlyList<PhoneWindow> Windows);
 public sealed record PhoneFolder(string Id, string Name, string Path, FolderMode Mode, bool Available);
 public sealed record PhoneSystem(bool Locked, bool KeepAwake, IReadOnlyDictionary<string, bool> Capabilities);
@@ -26,7 +26,7 @@ public static class PhoneEndpoints
             return allowlist.Apps().Select(app =>
             {
                 var windows = running.Where(r => AppMatcher.Matches(app.Identity, r.Identity))
-                    .SelectMany(r => r.Windows).Select(w => new PhoneWindow(w.Title)).ToList();
+                    .SelectMany(r => r.Windows).Select(w => new PhoneWindow(w.Handle.ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture), w.Title)).ToList();
                 return new PhoneApp(app.Id, app.Name, app.Sensitive, windows.Count > 0, windows);
             }).ToList();
         });
@@ -35,7 +35,7 @@ public static class PhoneEndpoints
         {
             if (allowlist.App(id) is not { } app) return Results.NotFound();
             var windows = runningApps.List().Where(r => AppMatcher.Matches(app.Identity, r.Identity))
-                .SelectMany(r => r.Windows).Select(w => new PhoneWindow(w.Title)).ToList();
+                .SelectMany(r => r.Windows).Select(w => new PhoneWindow(w.Handle.ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture), w.Title)).ToList();
             return Results.Json(new PhoneApp(app.Id, app.Name, app.Sensitive, windows.Count > 0, windows));
         });
 

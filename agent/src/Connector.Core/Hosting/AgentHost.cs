@@ -5,6 +5,7 @@ using Connector.Core.Auth;
 using Microsoft.AspNetCore.Routing;
 using Connector.Core.Locking;
 using Connector.Core.Phone;
+using Connector.Core.Windows;
 using Connector.Core.Security;
 using Microsoft.AspNetCore.HttpOverrides;
 using Connector.Core.Power;
@@ -54,6 +55,11 @@ public static class AgentHost
         builder.Services.AddSingleton<AllowlistStore>();
         builder.Services.AddSingleton<AppIdentityResolver>();
         builder.Services.AddSingleton<RunningApps>();
+        builder.Services.AddSingleton<AppElevations>();
+        if (!builder.Services.Any(s => s.ServiceType == typeof(IWindowAutomation)))
+        {
+            builder.Services.AddSingleton<IWindowAutomation, UiaWindowAutomation>();
+        }
         builder.Services.AddSingleton(new LockMonitor(lockProbe ?? InputDesktop.IsLocked));
         builder.Services.AddSingleton<RemoteAccessState>();
         builder.Services.AddSingleton<DisplayKeepAwake>();
@@ -75,6 +81,7 @@ public static class AgentHost
         api.MapStatus();
         api.MapAuth();
         api.MapPhone();
+        api.MapWindows();
         configureApi?.Invoke(api);
 
         // Unknown API paths are real 404s, never the app shell.

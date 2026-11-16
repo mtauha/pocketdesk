@@ -93,15 +93,63 @@ describe('Phone shell', () => {
     expect(screen.getByText('Unlocked')).toBeInTheDocument()
   })
 
-  it('opens an app and goes back', async () => {
-    stubApi({ '/api/auth/session': signedIn, '/api/apps': () => json(apps), '/api/apps/a1': () => json(apps[0]) })
+  const workfolio = { id: 'a1', name: 'Workfolio', sensitive: false, running: true, windows: [{ id: '4242', title: 'Workfolio' }] }
+  const clockOut = { controlId: '7.1', type: 'Button', name: 'Clock out', ancestorPath: 'Document:Workfolio', actions: ['invoke'], enabled: true, value: null, toggled: null, expanded: null, selected: null }
+  const snapshot = { windowId: '4242', title: 'Workfolio', texts: ['You are currently working', '02:57:48'], controls: [clockOut], frameOnly: false }
+
+  it('shows an app’s live text and controls', async () => {
+    stubApi({ '/api/auth/session': signedIn, '/api/apps': () => json(apps), '/api/apps/a1': () => json(workfolio), '/api/apps/a1/windows/4242/snapshot': () => json(snapshot) })
     renderApp()
 
     fireEvent.click(await screen.findByRole('button', { name: /Workfolio/ }))
 
-    expect(await screen.findByText('Running on the laptop')).toBeInTheDocument()
+    expect(await screen.findByText('02:57:48')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Clock out/ })).toBeInTheDocument()
     expect(location.pathname).toBe('/apps/a1')
-    expect(screen.getByRole('button', { name: 'Apps' , current: false })).toBeInTheDocument()
+  })
+
+  it('presses a control with what it expects to press', async () => {
+    const fetchMock = stubApi({
+      '/api/auth/session': signedIn,
+      '/api/apps/a1': () => json(workfolio),
+      '/api/apps/a1/windows/4242/snapshot': () => json(snapshot),
+      '/api/apps/a1/windows/4242/controls/7.1/invoke': () => json({ ok: true, snapshot }),
+    })
+    history.replaceState(null, '', '/apps/a1')
+    renderApp()
+
+    fireEvent.click(await screen.findByRole('button', { name: /Clock out/ }))
+
+    expect(await screen.findByText('Done: Clock out')).toBeInTheDocument()
+    const call = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/invoke')) as unknown as [string, RequestInit]
+    expect(JSON.parse(call[1].body as string)).toEqual({ expect: { type: 'Button', name: 'Clock out', ancestorPath: 'Document:Workfolio' }, value: null })
+  })
+
+  it('reports when the control changed on the laptop', async () => {
+    stubApi({
+      '/api/auth/session': signedIn,
+      '/api/apps/a1': () => json(workfolio),
+      '/api/apps/a1/windows/4242/snapshot': () => json(snapshot),
+      '/api/apps/a1/windows/4242/controls/7.1/invoke': () => json({ error: 'control-changed', snapshot }, 409),
+    })
+    history.replaceState(null, '', '/apps/a1')
+    renderApp()
+
+    fireEvent.click(await screen.findByRole('button', { name: /Clock out/ }))
+
+    expect(await screen.findByText(/changed on the laptop/)).toBeInTheDocument()
+  })
+
+  it('asks for Face ID before showing a protected app', async () => {
+    stubApi({
+      '/api/auth/session': signedIn,
+      '/api/apps/a2': () => json({ id: 'a2', name: 'Claude', sensitive: true, running: true, windows: [{ id: '9', title: 'Claude' }] }),
+      '/api/apps/a2/windows/9/snapshot': () => json({ error: 'face-id-required' }, 403),
+    })
+    history.replaceState(null, '', '/apps/a2')
+    renderApp()
+
+    expect(await screen.findByRole('button', { name: 'Unlock with Face ID' })).toBeInTheDocument()
   })
 
   it('shows empty states that point to laptop settings', async () => {
