@@ -12,6 +12,12 @@ public sealed record AgentOptions
 
     public string DatabasePath => Path.Combine(DataDirectory, "connector.db");
 
+    /// <summary>
+    /// Development only (env CONNECTOR_DEV=1): requests addressed to 127.0.0.1/localhost skip the Host, owner and Origin
+    /// checks so the Vite dev server and curl work. Never on by default.
+    /// </summary>
+    public bool AllowLoopbackForDevelopment { get; init; }
+
     /// <summary>Built web app (phone PWA + desktop settings). `npm --prefix web run build` writes here.</summary>
     public string WebRootPath { get; init; } = Path.Combine(AppContext.BaseDirectory, "wwwroot");
 }

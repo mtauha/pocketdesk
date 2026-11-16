@@ -1,35 +1,24 @@
 using System.Net;
-using Connector.Core.Hosting;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.TestHost;
 
 namespace Connector.Core.Tests.Hosting;
 
 public class StaticHostingTests
 {
-    private static async Task<(WebApplication App, HttpClient Client)> StartAsync(TempDir dir)
+    private static void Seed(string webRoot)
     {
-        var webRoot = Path.Combine(dir.Path, "wwwroot");
         Directory.CreateDirectory(Path.Combine(webRoot, "assets"));
         File.WriteAllText(Path.Combine(webRoot, "index.html"), "<!doctype html><title>Connector</title>");
         File.WriteAllText(Path.Combine(webRoot, "assets", "app-abc123.js"), "console.log(1)");
-
-        var app = AgentHost.Build(
-            new AgentOptions { DataDirectory = dir.Path, WebRootPath = webRoot },
-            b => b.WebHost.UseTestServer(),
-            lockProbe: () => false);
-        await app.StartAsync(TestContext.Current.CancellationToken);
-        return (app, app.GetTestClient());
     }
+
+    private static Task<TestAgent> Start() => TestAgent.StartAsync(seedWebRoot: Seed);
 
     [Fact]
     public async Task Root_serves_app_shell_without_caching()
     {
-        using var dir = new TempDir();
-        var (app, client) = await StartAsync(dir);
-        await using var _ = app;
+        await using var agent = await Start();
 
-        var response = await client.GetAsync("/", TestContext.Current.CancellationToken);
+        using var response = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/", login: null, origin: null));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("<title>Connector</title>", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
@@ -39,11 +28,9 @@ public class StaticHostingTests
     [Fact]
     public async Task Client_routes_fall_back_to_app_shell()
     {
-        using var dir = new TempDir();
-        var (app, client) = await StartAsync(dir);
-        await using var _ = app;
+        await using var agent = await Start();
 
-        var response = await client.GetAsync("/apps/workfolio", TestContext.Current.CancellationToken);
+        using var response = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/apps/workfolio", login: null, origin: null));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("<title>Connector</title>", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
@@ -52,11 +39,9 @@ public class StaticHostingTests
     [Fact]
     public async Task Unknown_api_paths_are_404_not_app_shell()
     {
-        using var dir = new TempDir();
-        var (app, client) = await StartAsync(dir);
-        await using var _ = app;
+        await using var agent = await Start();
 
-        var response = await client.GetAsync("/api/does-not-exist", TestContext.Current.CancellationToken);
+        using var response = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/does-not-exist", origin: null));
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.DoesNotContain("<title>", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
@@ -65,11 +50,9 @@ public class StaticHostingTests
     [Fact]
     public async Task Hashed_assets_are_immutable()
     {
-        using var dir = new TempDir();
-        var (app, client) = await StartAsync(dir);
-        await using var _ = app;
+        await using var agent = await Start();
 
-        var response = await client.GetAsync("/assets/app-abc123.js", TestContext.Current.CancellationToken);
+        using var response = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/assets/app-abc123.js", login: null, origin: null));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("immutable", response.Headers.CacheControl?.ToString());

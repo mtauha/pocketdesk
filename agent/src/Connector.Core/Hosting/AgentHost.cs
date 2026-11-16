@@ -1,6 +1,8 @@
 using System.Net;
 using Connector.Core.Audit;
 using Connector.Core.Locking;
+using Connector.Core.Security;
+using Microsoft.AspNetCore.HttpOverrides;
 using Connector.Core.Power;
 using Connector.Core.Status;
 using Connector.Core.Storage;
@@ -37,6 +39,8 @@ public static class AgentHost
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton(database);
         builder.Services.AddSingleton<AuditLog>();
+        builder.Services.AddSingleton<SettingsStore>();
+        builder.Services.AddSingleton<TrustSettings>();
         builder.Services.AddSingleton(new LockMonitor(lockProbe ?? InputDesktop.IsLocked));
         builder.Services.AddSingleton<RemoteAccessState>();
         builder.Services.AddSingleton<DisplayKeepAwake>();
@@ -44,6 +48,11 @@ public static class AgentHost
         configureBuilder?.Invoke(builder);
 
         var app = builder.Build();
+
+        // Only loopback (tailscale serve) is a trusted proxy — the default KnownProxies.
+        app.UseForwardedHeaders(new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto });
+        app.UseWebSockets();
+        app.UseMiddleware<RemoteGuardMiddleware>();
 
         app.UseDefaultFiles();
         app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = SetCacheHeaders });

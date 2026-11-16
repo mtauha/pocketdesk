@@ -1,48 +1,20 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Connector.Core.Tailscale;
 
 namespace Connector.Core.Setup;
 
 /// <summary>Gathers raw setup facts from Tailscale's CLI, Windows Firewall (COM) and power settings. Read-only.</summary>
 public static class SetupProbe
 {
-    private static readonly string[] TailscaleCandidates =
-    [
-        "tailscale",
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Tailscale", "tailscale.exe"),
-    ];
-
     public static async Task<SetupSnapshot> CaptureAsync(int agentPort, CancellationToken ct = default)
     {
-        var status = RunTailscaleAsync(["status", "--json"], ct);
-        var prefs = RunTailscaleAsync(["debug", "prefs"], ct);
-        var serve = RunTailscaleAsync(["serve", "status", "--json"], ct);
+        var status = TailscaleCli.StatusJsonAsync(ct);
+        var prefs = TailscaleCli.RunAsync(["debug", "prefs"], ct);
+        var serve = TailscaleCli.RunAsync(["serve", "status", "--json"], ct);
         var firewall = Task.Run(ReadFirewallRules, ct);
         var power = Task.Run(ReadPower, ct);
         await Task.WhenAll(status, prefs, serve, firewall, power).ConfigureAwait(false);
         return new SetupSnapshot(agentPort, status.Result, prefs.Result, serve.Result, firewall.Result, power.Result);
-    }
-
-    private static async Task<string?> RunTailscaleAsync(string[] args, CancellationToken ct)
-    {
-        foreach (var exe in TailscaleCandidates)
-        {
-            try
-            {
-                var psi = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
-                foreach (var a in args) psi.ArgumentList.Add(a);
-                using var process = Process.Start(psi);
-                if (process is null) continue;
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                timeout.CancelAfter(TimeSpan.FromSeconds(10));
-                var output = await process.StandardOutput.ReadToEndAsync(timeout.Token).ConfigureAwait(false);
-                await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
-                return process.ExitCode == 0 ? output : null;
-            }
-            catch (System.ComponentModel.Win32Exception) { /* not found at this path; try next */ }
-            catch (OperationCanceledException) { return null; }
-        }
-        return null;
     }
 
     private static IReadOnlyList<FirewallRuleFact>? ReadFirewallRules()

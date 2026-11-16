@@ -14,10 +14,14 @@
 - [x] T2.5 Display-required power request while remote access is enabled (released on pause/quit)
 - [x] T2.6 Setup checks (read-only, with exact fix commands): Tailscale connected / HTTPS certs / incoming allowed / Serve → agent (+ Funnel warning) / firewall TCP 443 rule / AC power. Shown from the tray, plus a notification at start if anything fails. Verified live: 4/6 pass on this laptop (Serve is off on purpose; power settings need fixing).
 
-## M3 Request guards — next
-- [ ] T3.1 Host + Origin validation middleware (exact `<laptop>.<tailnet>.ts.net`), forwarded headers from loopback only
-- [ ] T3.2 Owner identity check on `Tailscale-User-Login` (defence in depth), owner read from `tailscale status` at setup
-- [ ] T3.3 Pause → reject remote API (503) except `/api/status`
-- [ ] T3.4 Security tests for each rule
+## M3 Request guards — done
+- [x] T3.1 Host + Origin validation middleware (exact `<laptop>.<tailnet>.ts.net`), forwarded headers from loopback only
+- [x] T3.2 Owner identity check on `Tailscale-User-Login` (defence in depth). Trust identity (host + owner) bootstrapped from `tailscale status` on first start, persisted, never auto-overwritten; tagged-laptop case uses the single iOS owner. API fails closed (503) until set.
+- [x] T3.3 Pause → reject remote API (503) except `/api/status`
+- [x] T3.4 Security tests: 30 new (81 total). Verified through real `tailscale serve`: forged identity headers are replaced by Serve; direct loopback is refused (`bad-host`).
+- Dev escape hatch: `CONNECTOR_DEV=1` lets 127.0.0.1/localhost through (off by default).
+- Note: first start takes ~8 s (trust bootstrap + JIT); Serve returns 502 until the agent listens.
+
+## M4 auth — next (break down before starting)
 
 ## M3+ — broken down when M2 lands

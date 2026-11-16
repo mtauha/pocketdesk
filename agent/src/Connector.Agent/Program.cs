@@ -1,4 +1,7 @@
+using Connector.Core.Audit;
 using Connector.Core.Hosting;
+using Connector.Core.Security;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Connector.Agent;
 
@@ -17,8 +20,13 @@ internal static class Program
 
         ApplicationConfiguration.Initialize();
 
-        var options = new AgentOptions();
+        var options = new AgentOptions
+        {
+            AllowLoopbackForDevelopment = Environment.GetEnvironmentVariable("CONNECTOR_DEV") == "1",
+        };
         var app = AgentHost.Build(options);
+        TrustInitializer.EnsureAsync(app.Services.GetRequiredService<TrustSettings>(), app.Services.GetRequiredService<AuditLog>())
+            .GetAwaiter().GetResult();
         app.StartAsync().GetAwaiter().GetResult();
 
         using (var tray = new TrayContext(app))

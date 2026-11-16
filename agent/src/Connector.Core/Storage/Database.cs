@@ -21,6 +21,13 @@ public sealed class Database
         );
         CREATE INDEX ix_audit_log_ts ON audit_log (ts);
         """,
+        // v2: key/value settings (trust identity, etc.)
+        """
+        CREATE TABLE settings (
+            key   TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+        """,
     ];
 
     private readonly string _connectionString;

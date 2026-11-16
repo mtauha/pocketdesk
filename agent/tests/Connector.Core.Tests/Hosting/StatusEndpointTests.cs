@@ -1,22 +1,16 @@
 using System.Net.Http.Json;
 using Connector.Core.Hosting;
 using Connector.Core.Status;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Connector.Core.Tests.Hosting;
 
 public class StatusEndpointTests
 {
-    private static async Task<(WebApplication App, HttpClient Client)> StartAsync(TempDir dir, bool locked)
+    private static async Task<StatusDto?> GetStatus(TestAgent agent)
     {
-        var app = AgentHost.Build(
-            new AgentOptions { DataDirectory = dir.Path },
-            b => b.WebHost.UseTestServer(),
-            lockProbe: () => locked);
-        await app.StartAsync(TestContext.Current.CancellationToken);
-        return (app, app.GetTestClient());
+        using var response = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/status", origin: null));
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<StatusDto>(TestContext.Current.CancellationToken);
     }
 
     [Theory]
@@ -24,11 +18,9 @@ public class StatusEndpointTests
     [InlineData(false)]
     public async Task Status_reports_lock_state(bool locked)
     {
-        using var dir = new TempDir();
-        var (app, client) = await StartAsync(dir, locked);
-        await using var _ = app;
+        await using var agent = await TestAgent.StartAsync(locked: locked);
 
-        var status = await client.GetFromJsonAsync<StatusDto>("/api/status", TestContext.Current.CancellationToken);
+        var status = await GetStatus(agent);
 
         Assert.NotNull(status);
         Assert.Equal(locked, status.Locked);
@@ -39,24 +31,20 @@ public class StatusEndpointTests
     [Fact]
     public async Task Status_reflects_pause()
     {
-        using var dir = new TempDir();
-        var (app, client) = await StartAsync(dir, locked: false);
-        await using var _ = app;
+        await using var agent = await TestAgent.StartAsync();
 
-        app.Services.GetRequiredService<RemoteAccessState>().SetPaused(true);
-        var status = await client.GetFromJsonAsync<StatusDto>("/api/status", TestContext.Current.CancellationToken);
+        agent.Service<RemoteAccessState>().SetPaused(true);
 
-        Assert.True(status!.RemotePaused);
+        Assert.True((await GetStatus(agent))!.RemotePaused);
     }
 
     [Fact]
     public async Task Status_uses_camelCase_json()
     {
-        using var dir = new TempDir();
-        var (app, client) = await StartAsync(dir, locked: false);
-        await using var _ = app;
+        await using var agent = await TestAgent.StartAsync();
 
-        var json = await client.GetStringAsync("/api/status", TestContext.Current.CancellationToken);
+        using var response = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/status", origin: null));
+        var json = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         Assert.Contains("\"remotePaused\"", json);
         Assert.Contains("\"agentVersion\"", json);
