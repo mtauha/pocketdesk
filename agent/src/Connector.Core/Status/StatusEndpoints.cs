@@ -18,7 +18,7 @@ public static class StatusEndpoints
 
     public static RouteGroupBuilder MapStatus(this RouteGroupBuilder api)
     {
-        api.MapGet("/status", (LockMonitor locks, RemoteAccessState remote, DisplayKeepAwake keepAwake) =>
+        api.MapGet("/status", (LockMonitor locks, RemoteAccessState remote, KeepAwake keepAwake) =>
             new StatusDto(locks.IsLocked, remote.IsPaused, keepAwake.IsActive, AgentVersion));
         return api;
     }

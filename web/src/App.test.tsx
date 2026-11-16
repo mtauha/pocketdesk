@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 
@@ -179,6 +179,84 @@ describe('Phone shell', () => {
 
     const appsCall = fetchMock.mock.calls.find((c) => c[0] === '/api/apps') as unknown as [string, RequestInit]
     expect((appsCall[1].headers as Record<string, string>)['X-User-Intent']).toBe('1')
+  })
+})
+
+describe('System screen', () => {
+  const system = (capabilities: Record<string, boolean>, keepAwake = true) => () => json({ locked: false, keepAwake, capabilities })
+
+  it('shows only the allowed actions', async () => {
+    stubApi({ '/api/auth/session': signedIn, '/api/system': system({ lock: true }) })
+    history.replaceState(null, '', '/system')
+    renderApp()
+
+    expect(await screen.findByRole('button', { name: /^Lock/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Sleep/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Shut down/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('Clipboard')).not.toBeInTheDocument()
+  })
+
+  it('locks the laptop with one tap', async () => {
+    const fetchMock = stubApi({ '/api/auth/session': signedIn, '/api/system': system({ lock: true }), '/api/system/lock': () => json({ ok: true }) })
+    history.replaceState(null, '', '/system')
+    renderApp()
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Lock Locks the screen/ }))
+
+    expect(await screen.findByText('Laptop locked.')).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some((c) => c[0] === '/api/system/lock')).toBe(true)
+  })
+
+  it('warns about losing access before sleep, and cancel does nothing', async () => {
+    const fetchMock = stubApi({ '/api/auth/session': signedIn, '/api/system': system({ sleep: true }), '/api/system/sleep': () => json({ ok: true }) })
+    history.replaceState(null, '', '/system')
+    renderApp()
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Sleep/ }))
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('lose remote access')
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(fetchMock.mock.calls.some((c) => c[0] === '/api/system/sleep')).toBe(false)
+
+    fireEvent.click(screen.getByRole('button', { name: /^Sleep/ }))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sleep' }))
+    expect(await screen.findByText('The laptop is going to sleep.')).toBeInTheDocument()
+  })
+
+  it('marks shut down and restart as Face ID actions', async () => {
+    stubApi({ '/api/auth/session': signedIn, '/api/system': system({ 'shutdown-restart': true }) })
+    history.replaceState(null, '', '/system')
+    renderApp()
+
+    fireEvent.click(await screen.findByRole('button', { name: /Shut down.*Face ID/ }))
+    expect(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Shut down with Face ID' })).toBeInTheDocument()
+  })
+
+  it('asks before turning keep awake off', async () => {
+    const fetchMock = stubApi({ '/api/auth/session': signedIn, '/api/system': system({ 'keep-awake': true }), '/api/system/keep-awake': () => json({ keepAwake: false }) })
+    history.replaceState(null, '', '/system')
+    renderApp()
+
+    fireEvent.click(await screen.findByRole('switch', { name: 'Keep awake' }))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Turn off' }))
+
+    await screen.findByText('Keep awake is off.')
+    const call = fetchMock.mock.calls.find((c) => c[0] === '/api/system/keep-awake') as unknown as [string, RequestInit]
+    expect(call[1].method).toBe('PUT')
+    expect(JSON.parse(call[1].body as string)).toEqual({ on: false })
+  })
+
+  it('sends text to the laptop clipboard', async () => {
+    const fetchMock = stubApi({ '/api/auth/session': signedIn, '/api/system': system({ 'clipboard-write': true }), '/api/clipboard': () => json({ ok: true }) })
+    history.replaceState(null, '', '/system')
+    renderApp()
+
+    fireEvent.change(await screen.findByLabelText('Text to send to the laptop clipboard'), { target: { value: 'hello laptop' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+
+    expect(await screen.findByText('Sent to the laptop’s clipboard.')).toBeInTheDocument()
+    const call = fetchMock.mock.calls.find((c) => c[0] === '/api/clipboard') as unknown as [string, RequestInit]
+    expect(JSON.parse(call[1].body as string)).toEqual({ text: 'hello laptop' })
   })
 })
 

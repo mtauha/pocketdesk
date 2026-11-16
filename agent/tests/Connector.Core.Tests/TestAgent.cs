@@ -33,7 +33,8 @@ internal sealed class TestAgent : IAsyncDisposable
 
     public static async Task<TestAgent> StartAsync(
         bool trusted = true, bool devLoopback = false, bool locked = false, Action<string>? seedWebRoot = null,
-        Action<Microsoft.AspNetCore.Routing.RouteGroupBuilder>? configureApi = null, TimeProvider? time = null)
+        Action<Microsoft.AspNetCore.Routing.RouteGroupBuilder>? configureApi = null, TimeProvider? time = null,
+        Action<IServiceCollection>? configureServices = null)
     {
         var dir = new TempDir();
         var webRoot = Path.Combine(dir.Path, "wwwroot");
@@ -45,6 +46,7 @@ internal sealed class TestAgent : IAsyncDisposable
             {
                 b.WebHost.UseTestServer();
                 if (time is not null) b.Services.AddSingleton(time);
+                configureServices?.Invoke(b.Services);
             },
             lockProbe: () => locked,
             configureApi: configureApi);

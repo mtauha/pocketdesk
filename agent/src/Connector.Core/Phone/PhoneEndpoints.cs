@@ -42,7 +42,7 @@ public static class PhoneEndpoints
         api.MapGet("/folders", (AllowlistStore allowlist) =>
             allowlist.Folders().Select(f => new PhoneFolder(f.Id, DisplayName(f.Path), f.Path, f.Mode, Directory.Exists(f.Path))).ToList());
 
-        api.MapGet("/system", (AllowlistStore allowlist, LockMonitor locks, DisplayKeepAwake keepAwake) =>
+        api.MapGet("/system", (AllowlistStore allowlist, LockMonitor locks, KeepAwake keepAwake) =>
             new PhoneSystem(locks.IsLocked, keepAwake.IsActive,
                 allowlist.Capabilities().Where(kv => kv.Value).ToDictionary(kv => CapabilityNames.Wire(kv.Key), kv => kv.Value)));
 

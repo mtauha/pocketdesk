@@ -62,6 +62,17 @@
 - Deviation: polling instead of the spec's WebSocket (simpler; ≤ 0.5 Hz). Pins and window close → later.
 - 178 agent + 27 web tests. Not yet tried on the iPhone.
 
-## M8 system actions — next
+## M8 system actions — done
+- [x] `POST /api/system/lock` · `/sleep` · `/shutdown` · `/restart` (step-up) · `PUT /api/system/keep-awake {on}` · `POST /api/clipboard/read` (step-up) · `PUT /api/clipboard {text}`
+- [x] Each gated by its capability toggle: off → 404, checked before Face ID so a disabled action never asks for it
+- [x] Power actions run ~1 s after the response so the phone hears back; sleep releases the keep-awake hold first
+- [x] Sleep: SetSuspendState only on S3 machines; on Modern Standby (this laptop, S0ix only) display-off enters standby (SetSuspendState could hibernate there)
+- [x] Keep-awake: owner's choice persisted (`power.keep-awake`, default on); held only while remote access is on; re-applied on unlock and resume
+- [x] Clipboard: Win32 CF_UNICODETEXT, 256 K chars cap; audit records size only, never content
+- [x] Phone System screen: Power (Lock / Sleep / Restart / Shut down), keep-awake switch, Clipboard (show with Face ID + copy to iPhone, send to laptop); bottom-sheet confirmations warning about losing access
+- Deviation: clipboard read is `POST /api/clipboard/read` (not GET) so the step-up binds to a request body like every other.
+- 199 agent + 33 web tests. Not yet tried on the iPhone.
+
+## M9 files — next
 
 ## M3+ — broken down when M2 lands

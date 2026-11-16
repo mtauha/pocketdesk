@@ -6,7 +6,7 @@ namespace Connector.Core.Power;
 /// Holds a Windows power request that keeps the display (and system) on while remote access is enabled.
 /// Slice 0 S5: on this Modern Standby laptop, display-off enters standby and suspends the agent.
 /// </summary>
-public sealed class DisplayKeepAwake : IDisposable
+public sealed class DisplayKeepAwake : IPowerRequest, IDisposable
 {
     private const int PowerRequestDisplayRequired = 0;
     private const int PowerRequestSystemRequired = 1;

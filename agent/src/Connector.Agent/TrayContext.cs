@@ -21,6 +21,7 @@ internal sealed class TrayContext : ApplicationContext
     private readonly SessionWatcher _sessionWatcher;
     private readonly RemoteAccessState _remote;
     private readonly DisplayKeepAwake _keepAwake;
+    private readonly KeepAwake _keepAwakePolicy;
     private readonly AuditLog _audit;
     private readonly LockMonitor _locks;
     private readonly AgentOptions _options;
@@ -33,6 +34,7 @@ internal sealed class TrayContext : ApplicationContext
         _services = services;
         _remote = services.GetRequiredService<RemoteAccessState>();
         _keepAwake = services.GetRequiredService<DisplayKeepAwake>();
+        _keepAwakePolicy = services.GetRequiredService<KeepAwake>();
         _audit = services.GetRequiredService<AuditLog>();
         _locks = services.GetRequiredService<LockMonitor>();
         var options = services.GetRequiredService<AgentOptions>();
@@ -71,7 +73,8 @@ internal sealed class TrayContext : ApplicationContext
         _icon.DoubleClick += (_, _) => ShowSettings(services);
         _sessionWatcher = new SessionWatcher(_locks);
         _remote.PausedChanged += OnPausedChanged;
-        _locks.Changed += _ => UpdateStatus();
+        _locks.Changed += OnLockChanged;
+        Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
 
         _audit.Write("agent.start", null, "ok");
         _audit.Prune();
@@ -178,12 +181,24 @@ internal sealed class TrayContext : ApplicationContext
         UpdateStatus();
     }
 
-    /// <summary>Display must stay on while remote access is enabled (Slice 0 S5: display-off = Modern Standby).</summary>
+    /// <summary>After a phone-triggered sleep the hold is released; take it back once the laptop is in use again.</summary>
+    private void OnLockChanged(bool locked)
+    {
+        if (!locked) ApplyKeepAwake();
+        UpdateStatus();
+    }
+
+    private void OnPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == Microsoft.Win32.PowerModes.Resume) ApplyKeepAwake();
+    }
+
+    /// <summary>Display must stay on while remote access is enabled (Slice 0 S5: display-off = Modern Standby), unless turned off from the phone.</summary>
     private void ApplyKeepAwake()
     {
         try
         {
-            if (_remote.IsPaused) _keepAwake.Disable(); else _keepAwake.Enable();
+            _keepAwakePolicy.Apply();
         }
         catch (InvalidOperationException ex)
         {
@@ -222,6 +237,8 @@ internal sealed class TrayContext : ApplicationContext
         if (disposing)
         {
             _remote.PausedChanged -= OnPausedChanged;
+            _locks.Changed -= OnLockChanged;
+            Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
             _sessionWatcher.Dispose();
             _keepAwake.Dispose();
             _icon.Dispose();

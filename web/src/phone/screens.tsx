@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react'
-import { useApps, useFolders, useSystem } from '../lib/api/phone'
+import { useApps, useFolders } from '../lib/api/phone'
 import { navigate } from '../lib/router'
-import { Button } from '../ui/Button'
 import { ScreenHeader } from './ScreenHeader'
 
-function Group({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
+export function Group({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
   return (
     <section className="mb-6">
       <div className="overflow-hidden rounded-2xl bg-card">{children}</div>
@@ -13,7 +12,7 @@ function Group({ children, footer }: { children: ReactNode; footer?: ReactNode }
   )
 }
 
-function Row({ children, onClick, chevron }: { children: ReactNode; onClick?: () => void; chevron?: boolean }) {
+export function Row({ children, onClick, chevron }: { children: ReactNode; onClick?: () => void; chevron?: boolean }) {
   const content = (
     <>
       <div className="min-w-0 flex-1">{children}</div>
@@ -32,7 +31,7 @@ function Row({ children, onClick, chevron }: { children: ReactNode; onClick?: ()
   )
 }
 
-function Badge({ children, tone = 'muted' }: { children: ReactNode; tone?: 'muted' | 'accent' | 'ok' }) {
+export function Badge({ children, tone = 'muted' }: { children: ReactNode; tone?: 'muted' | 'accent' | 'ok' }) {
   const style = { muted: 'bg-muted/15 text-muted', accent: 'bg-accent/15 text-accent', ok: 'bg-ok/15 text-ok' }[tone]
   return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${style}`}>{children}</span>
 }
@@ -93,48 +92,6 @@ export function FilesScreen() {
           </Row>
         ))}
       </Group>
-    </>
-  )
-}
-
-// ---- System ----------------------------------------------------------------------------------------------
-
-const capabilityLabels: Record<string, string> = {
-  lock: 'Lock',
-  sleep: 'Sleep',
-  'keep-awake': 'Keep awake',
-  'shutdown-restart': 'Shut down & restart',
-  'clipboard-read': 'Read clipboard',
-  'clipboard-write': 'Send to clipboard',
-}
-
-export function SystemScreen({ onLock }: { onLock: () => void }) {
-  const system = useSystem()
-  const allowed = Object.keys(system.data?.capabilities ?? {})
-  return (
-    <>
-      <ScreenHeader title="System" />
-      <Group>
-        <Row>
-          <p className="text-muted">Laptop</p>
-          <p className="text-[17px]">{system.data ? (system.data.locked ? 'Locked' : 'Unlocked') : '…'}</p>
-        </Row>
-        <Row>
-          <p className="text-muted">Stays awake</p>
-          <p className="text-[17px]">{system.data ? (system.data.keepAwake ? 'Yes' : 'No') : '…'}</p>
-        </Row>
-      </Group>
-      <Group footer="These actions will become buttons in a later update.">
-        <State loading={system.isPending} error={system.error} empty={allowed.length === 0}>
-          <p className="px-4 py-6 text-center text-muted">No system actions allowed yet.</p>
-        </State>
-        {allowed.map((name) => (
-          <Row key={name}>
-            <p className="text-[17px]">{capabilityLabels[name] ?? name}</p>
-          </Row>
-        ))}
-      </Group>
-      <Button variant="secondary" onClick={onLock}>Lock Connector</Button>
     </>
   )
 }

@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { navigate, usePath } from '../lib/router'
 import { AppDetailScreen } from './AppScreen'
-import { AppsScreen, FilesScreen, SystemScreen } from './screens'
+import { AppsScreen, FilesScreen } from './screens'
+import { SystemScreen } from './SystemScreen'
 
 type Tab = 'apps' | 'files' | 'system'
 
