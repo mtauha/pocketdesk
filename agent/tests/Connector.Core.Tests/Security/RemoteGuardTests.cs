@@ -38,7 +38,7 @@ public class RemoteGuardTests
     {
         await using var agent = await TestAgent.StartAsync();
 
-        using var response = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/status", host: host, origin: null));
+        using var response = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/status", host: host, origin: null, session: agent.SignInDirect()));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -83,7 +83,7 @@ public class RemoteGuardTests
     {
         await using var agent = await TestAgent.StartAsync();
 
-        using var response = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/status", login: "OWNER@example.com", origin: null));
+        using var response = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/status", login: "OWNER@example.com", origin: null, session: agent.SignInDirect()));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -130,7 +130,7 @@ public class RemoteGuardTests
         await using var agent = await TestAgent.StartAsync();
 
         // No POST /api/status endpoint exists, so passing the guard ends in routing's 405/404, not 401/403.
-        using var response = await agent.SendAsync(TestAgent.Remote(HttpMethod.Post, "/api/status", content: Json()));
+        using var response = await agent.SendAsync(TestAgent.Remote(HttpMethod.Post, "/api/status", content: Json(), session: agent.SignInDirect()));
 
         Assert.True(response.StatusCode is HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotFound, $"got {(int)response.StatusCode}");
     }
@@ -143,8 +143,9 @@ public class RemoteGuardTests
         await using var agent = await TestAgent.StartAsync();
         agent.Service<RemoteAccessState>().SetPaused(true);
 
-        using var other = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/anything", origin: null));
-        using var status = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/status", origin: null));
+        var session = agent.SignInDirect();
+        using var other = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/anything", origin: null, session: session));
+        using var status = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/status", origin: null, session: session));
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, other.StatusCode);
         Assert.Equal(HttpStatusCode.OK, status.StatusCode);

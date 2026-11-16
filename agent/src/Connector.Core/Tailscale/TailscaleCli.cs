@@ -13,6 +13,25 @@ public static class TailscaleCli
 
     public static Task<string?> StatusJsonAsync(CancellationToken ct = default) => RunAsync(["status", "--json"], ct);
 
+    /// <summary>Best-effort device name for a tailnet IP (e.g. "my-phone"), or null.</summary>
+    public static async Task<string?> DeviceNameAsync(string ip, CancellationToken ct = default)
+    {
+        if (!System.Net.IPAddress.TryParse(ip, out _)) return null;
+        var json = await RunAsync(["whois", "--json", ip], ct).ConfigureAwait(false);
+        if (json is null) return null;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("Node", out var node)) return null;
+            foreach (var key in new[] { "ComputedName", "Name" })
+            {
+                if (node.TryGetProperty(key, out var v) && v.GetString() is { Length: > 0 } name) return name.Split('.')[0];
+            }
+            return null;
+        }
+        catch (System.Text.Json.JsonException) { return null; }
+    }
+
     public static async Task<string?> RunAsync(IReadOnlyList<string> args, CancellationToken ct = default)
     {
         foreach (var exe in Candidates)

@@ -1,5 +1,7 @@
 using System.Net;
 using Connector.Core.Audit;
+using Connector.Core.Auth;
+using Microsoft.AspNetCore.Routing;
 using Connector.Core.Locking;
 using Connector.Core.Security;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -21,7 +23,8 @@ public static class AgentHost
     public static WebApplication Build(
         AgentOptions options,
         Action<WebApplicationBuilder>? configureBuilder = null,
-        Func<bool>? lockProbe = null)
+        Func<bool>? lockProbe = null,
+        Action<RouteGroupBuilder>? configureApi = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -41,6 +44,11 @@ public static class AgentHost
         builder.Services.AddSingleton<AuditLog>();
         builder.Services.AddSingleton<SettingsStore>();
         builder.Services.AddSingleton<TrustSettings>();
+        builder.Services.AddSingleton<PasskeyStore>();
+        builder.Services.AddSingleton<SessionStore>();
+        builder.Services.AddSingleton<ChallengeCache>();
+        builder.Services.AddSingleton<PairingService>();
+        builder.Services.AddSingleton<StepUpGrants>();
         builder.Services.AddSingleton(new LockMonitor(lockProbe ?? InputDesktop.IsLocked));
         builder.Services.AddSingleton<RemoteAccessState>();
         builder.Services.AddSingleton<DisplayKeepAwake>();
@@ -53,11 +61,15 @@ public static class AgentHost
         app.UseForwardedHeaders(new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto });
         app.UseWebSockets();
         app.UseMiddleware<RemoteGuardMiddleware>();
+        app.UseMiddleware<SessionMiddleware>();
 
         app.UseDefaultFiles();
         app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = SetCacheHeaders });
 
-        app.MapGroup("/api").MapStatus();
+        var api = app.MapGroup("/api");
+        api.MapStatus();
+        api.MapAuth();
+        configureApi?.Invoke(api);
 
         // Unknown API paths are real 404s, never the app shell.
         app.MapFallback("/api/{**rest}", () => Results.NotFound());

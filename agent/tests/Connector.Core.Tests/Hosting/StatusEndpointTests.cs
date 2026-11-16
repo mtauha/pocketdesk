@@ -8,7 +8,7 @@ public class StatusEndpointTests
 {
     private static async Task<StatusDto?> GetStatus(TestAgent agent)
     {
-        using var response = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/status", origin: null));
+        using var response = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/status", origin: null, session: agent.SignInDirect()));
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<StatusDto>(TestContext.Current.CancellationToken);
     }
@@ -43,7 +43,7 @@ public class StatusEndpointTests
     {
         await using var agent = await TestAgent.StartAsync();
 
-        using var response = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/status", origin: null));
+        using var response = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/status", origin: null, session: agent.SignInDirect()));
         var json = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         Assert.Contains("\"remotePaused\"", json);

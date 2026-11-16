@@ -41,10 +41,13 @@ public class StaticHostingTests
     {
         await using var agent = await Start();
 
-        using var response = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/does-not-exist", origin: null));
+        using var signedOut = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/does-not-exist", origin: null));
+        using var signedIn = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/does-not-exist", origin: null, session: agent.SignInDirect()));
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.DoesNotContain("<title>", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        // Signed out: 401 before routing, so the API's shape isn't revealed. Signed in: a real 404, never the app shell.
+        Assert.Equal(HttpStatusCode.Unauthorized, signedOut.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, signedIn.StatusCode);
+        Assert.DoesNotContain("<title>", await signedIn.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

@@ -28,6 +28,26 @@ public sealed class Database
             value TEXT NOT NULL
         );
         """,
+        // v3: passkeys and sessions (only a SHA-256 of each session token is stored)
+        """
+        CREATE TABLE passkeys (
+            credential_id TEXT PRIMARY KEY,
+            public_key    BLOB NOT NULL,
+            user_handle   BLOB NOT NULL,
+            sign_count    INTEGER NOT NULL,
+            device        TEXT NULL,
+            created       TEXT NOT NULL,
+            last_used     TEXT NULL
+        );
+        CREATE TABLE sessions (
+            id            TEXT PRIMARY KEY,
+            token_hash    TEXT NOT NULL UNIQUE,
+            credential_id TEXT NOT NULL,
+            created       TEXT NOT NULL,
+            last_activity TEXT NOT NULL,
+            revoked       INTEGER NOT NULL DEFAULT 0
+        );
+        """,
     ];
 
     private readonly string _connectionString;
