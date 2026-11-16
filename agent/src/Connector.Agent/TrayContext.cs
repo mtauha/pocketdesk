@@ -1,4 +1,6 @@
 using Connector.Core.Audit;
+using Connector.Core.Auth;
+using Connector.Core.Security;
 using Connector.Core.Hosting;
 using Connector.Core.Locking;
 using Connector.Core.Power;
@@ -43,6 +45,11 @@ internal sealed class TrayContext : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_pauseItem);
         menu.Items.Add("Setup checks…", null, async (_, _) => await ShowSetupChecksAsync());
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Pair phone…", null, (_, _) => ShowPairing(services));
+        menu.Items.Add("End all sessions", null, (_, _) => EndAllSessions(services));
+        menu.Items.Add("Revoke phone…", null, (_, _) => RevokePhone(services));
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_autoStartItem);
         menu.Items.Add("Open data folder", null, (_, _) => OpenFolder(options.DataDirectory));
         menu.Items.Add(new ToolStripSeparator());
@@ -85,6 +92,45 @@ internal sealed class TrayContext : ApplicationContext
         _icon.BalloonTipText = $"{failing} thing(s) stop your phone from connecting. Click to see what to fix.";
         _icon.BalloonTipClicked += async (_, _) => await ShowSetupChecksAsync();
         _icon.ShowBalloonTip(10_000);
+    }
+
+    private PairingForm? _pairingForm;
+
+    private void ShowPairing(IServiceProvider services)
+    {
+        if (_pairingForm is { IsDisposed: false })
+        {
+            _pairingForm.Activate();
+            return;
+        }
+        if (services.GetRequiredService<TrustSettings>().Current is not { } trust)
+        {
+            MessageBox.Show("Connector couldn't read this laptop's Tailscale identity yet. Open Setup checks and make sure Tailscale is connected.",
+                "Connector", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        _pairingForm = new PairingForm(services.GetRequiredService<PairingService>(), trust, _audit);
+        _pairingForm.FormClosed += (_, _) => _pairingForm = null;
+        _pairingForm.Show();
+        _pairingForm.Activate();
+    }
+
+    private void EndAllSessions(IServiceProvider services)
+    {
+        var ended = services.GetRequiredService<SessionStore>().RevokeAll();
+        _audit.Write("auth.end-all-sessions", null, $"ok; {ended} ended");
+        _icon.ShowBalloonTip(4000, "Connector", ended == 0 ? "No active sessions." : "Your phone has been signed out.", ToolTipIcon.Info);
+    }
+
+    private void RevokePhone(IServiceProvider services)
+    {
+        var answer = MessageBox.Show("Remove the paired phone? It will be signed out and its passkey will stop working here. You can pair again any time.",
+            "Revoke phone", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+        if (answer != DialogResult.Yes) return;
+        var removed = services.GetRequiredService<PasskeyStore>().DeleteAll();
+        var ended = services.GetRequiredService<SessionStore>().RevokeAll();
+        _audit.Write("pairing.revoke", null, $"ok; passkeys removed: {removed}; sessions ended: {ended}");
+        _icon.ShowBalloonTip(4000, "Connector", "Phone removed. Delete the old passkey from your iPhone's Passwords app.", ToolTipIcon.Info);
     }
 
     private void ToggleAutoStart()

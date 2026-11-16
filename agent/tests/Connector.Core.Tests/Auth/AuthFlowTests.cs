@@ -133,8 +133,10 @@ public class AuthFlowTests
         register.Dispose();
 
         using var again = await Post(agent, "/api/auth/pair/request", new { token });
+        using var options = await Post(agent, "/api/auth/register/options", new { token });
 
-        Assert.Equal("expired", (await Json(again)).GetProperty("state").GetString());
+        Assert.Equal("completed", (await Json(again)).GetProperty("state").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, options.StatusCode);
     }
 
     [Fact]

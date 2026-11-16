@@ -17,7 +17,9 @@ public class PairingServiceTests
         Assert.True(pairing.Confirm(token));
         Assert.Equal(PairingState.Confirmed, pairing.State(token));
         Assert.True(pairing.Complete(token));
-        Assert.Equal(PairingState.Expired, pairing.State(token));
+        Assert.Equal(PairingState.Completed, pairing.State(token));
+        Assert.Equal(PairingState.Completed, pairing.Request(token, "again"));
+        Assert.False(pairing.Complete(token));
     }
 
     [Fact]

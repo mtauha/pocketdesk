@@ -72,14 +72,13 @@ public sealed class PairingService(TimeProvider time)
         lock (_gate) return StateLocked(token) is PairingState.Expired ? null : _device;
     }
 
-    /// <summary>Marks the pairing finished after a passkey is registered. The token can't be used again.</summary>
+    /// <summary>Marks the pairing finished after a passkey is registered. It then reports Completed and can't be used again.</summary>
     public bool Complete(string token)
     {
         lock (_gate)
         {
             if (StateLocked(token) != PairingState.Confirmed) return false;
             _state = PairingState.Completed;
-            _token = null;
             return true;
         }
     }
@@ -97,7 +96,7 @@ public sealed class PairingService(TimeProvider time)
     private PairingState StateLocked(string token)
     {
         if (_token is null || !string.Equals(token, _token, StringComparison.Ordinal)) return PairingState.Expired;
-        if (time.GetUtcNow() >= _expires && _state != PairingState.Completed) return PairingState.Expired;
-        return _state;
+        if (_state == PairingState.Completed) return PairingState.Completed;
+        return time.GetUtcNow() >= _expires ? PairingState.Expired : _state;
     }
 }

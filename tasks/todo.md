@@ -22,6 +22,17 @@
 - Dev escape hatch: `CONNECTOR_DEV=1` lets 127.0.0.1/localhost through (off by default).
 - Note: first start takes ~8 s (trust bootstrap + JIT); Serve returns 502 until the agent listens.
 
-## M4 auth — next (break down before starting)
+## M4 auth — done
+- [x] T4.1 Schema v3: passkeys + sessions (SHA-256 of session token only)
+- [x] T4.2 Sessions: `__Host-session` cookie; 10 min after last user-initiated request, 12 h cap; API needs a session except `/api/auth/*` sign-in/pairing
+- [x] T4.3 Passkeys via Fido2NetLib 4.3.3 (user verification required)
+- [x] T4.4 Pairing: 5-min one-time token in the URL fragment → laptop confirmation naming the device (`tailscale whois`) → passkey; re-pairing replaces the passkey and revokes all sessions
+- [x] T4.5 Step-up: single-use approval bound to session + method + path + body hash, 60 s; `RequireStepUp()` filter + `withStepUp()` client helper
+- [x] T4.6 Tray: Pair phone… (QR window, countdown, confirm dialog), End all sessions, Revoke phone…
+- [x] T4.7 Phone: pairing page (strips token from URL), Face ID unlock with passkey autofill, status + Lock
+- Verified on the real iPhone 15 (2026-11-16): pair → confirm → passkey → sign-in → lock → unlock, all audited. 113 agent + 10 web tests.
+- Notes: iCloud Keychain passkeys report sign count 0 (no clone detection possible); WebSocket close-on-expiry lands with M7's live updates.
+
+## M5 allowlist + settings window — next (break down before starting)
 
 ## M3+ — broken down when M2 lands
