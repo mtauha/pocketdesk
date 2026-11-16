@@ -48,6 +48,28 @@ public sealed class Database
             revoked       INTEGER NOT NULL DEFAULT 0
         );
         """,
+        // v4: allowlist (deny by default). Capabilities live in settings as cap.<name>.
+        """
+        CREATE TABLE allowed_apps (
+            id             TEXT PRIMARY KEY,
+            name           TEXT NOT NULL,
+            kind           TEXT NOT NULL CHECK (kind IN ('packaged', 'unpackaged')),
+            package_family TEXT NULL,
+            aumid          TEXT NULL,
+            exe_path       TEXT NULL,
+            publisher      TEXT NULL,
+            exe_sha256     TEXT NULL,
+            title_pattern  TEXT NULL,
+            sensitive      INTEGER NOT NULL DEFAULT 0,
+            created        TEXT NOT NULL
+        );
+        CREATE TABLE allowed_folders (
+            id      TEXT PRIMARY KEY,
+            path    TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            mode    TEXT NOT NULL CHECK (mode IN ('read', 'read-write')),
+            created TEXT NOT NULL
+        );
+        """,
     ];
 
     private readonly string _connectionString;

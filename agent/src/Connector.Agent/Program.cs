@@ -8,7 +8,7 @@ namespace Connector.Agent;
 internal static class Program
 {
     [STAThread]
-    private static int Main()
+    private static int Main(string[] args)
     {
         using var singleInstance = new Mutex(initiallyOwned: true, @"Local\Connector.Agent", out var isFirst);
         if (!isFirst)
@@ -31,6 +31,7 @@ internal static class Program
 
         using (var tray = new TrayContext(app))
         {
+            if (args.Contains("--settings", StringComparer.OrdinalIgnoreCase)) tray.OpenSettings();
             Application.Run(tray);
         }
 

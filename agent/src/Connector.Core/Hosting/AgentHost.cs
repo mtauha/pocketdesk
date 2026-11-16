@@ -1,4 +1,5 @@
 using System.Net;
+using Connector.Core.Allowlist;
 using Connector.Core.Audit;
 using Connector.Core.Auth;
 using Microsoft.AspNetCore.Routing;
@@ -49,6 +50,9 @@ public static class AgentHost
         builder.Services.AddSingleton<ChallengeCache>();
         builder.Services.AddSingleton<PairingService>();
         builder.Services.AddSingleton<StepUpGrants>();
+        builder.Services.AddSingleton<AllowlistStore>();
+        builder.Services.AddSingleton<AppIdentityResolver>();
+        builder.Services.AddSingleton<RunningApps>();
         builder.Services.AddSingleton(new LockMonitor(lockProbe ?? InputDesktop.IsLocked));
         builder.Services.AddSingleton<RemoteAccessState>();
         builder.Services.AddSingleton<DisplayKeepAwake>();

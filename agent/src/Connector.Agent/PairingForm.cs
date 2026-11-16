@@ -32,7 +32,7 @@ internal sealed class PairingForm : Form
         MaximizeBox = false;
         MinimizeBox = false;
         ClientSize = new Size(440, 560);
-        Icon = SystemIcons.Application;
+        Icon = AppIcon.Window;
         Font = new Font("Segoe UI", 10f);
 
         var title = new Label { Text = "Scan with your iPhone camera", Font = new Font("Segoe UI Semibold", 14f), AutoSize = false, Height = 36, Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleCenter };

@@ -1,5 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
+import { DesktopApp } from './desktop/DesktopApp'
+import { isDesktop } from './lib/bridge'
 import { signOut, useSession } from './lib/api/auth'
 import { useStatus } from './lib/api/status'
 import { PairScreen } from './screens/PairScreen'
@@ -8,6 +10,10 @@ import { Button } from './ui/Button'
 
 /** Interim shell (M4): pairing, sign-in and status. Apps · Files · System arrive in M6. */
 export default function App() {
+  return isDesktop() ? <DesktopApp /> : <PhoneApp />
+}
+
+function PhoneApp() {
   const queryClient = useQueryClient()
   const [path, setPath] = useState(window.location.pathname)
   const session = useSession()

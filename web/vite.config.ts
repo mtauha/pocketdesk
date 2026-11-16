@@ -14,7 +14,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      injectRegister: 'auto',
+      injectRegister: false, // registered from main.tsx, phone only
       manifest: {
         name: 'Connector',
         short_name: 'Connector',

@@ -13,7 +13,7 @@ internal sealed class SetupChecksForm : Form
         Size = new Size(760, 560);
         MinimizeBox = false;
         MaximizeBox = false;
-        Icon = SystemIcons.Application;
+        Icon = AppIcon.Window;
 
         var text = new TextBox
         {

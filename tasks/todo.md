@@ -33,6 +33,16 @@
 - Verified on the real iPhone 15 (2026-11-16): pair → confirm → passkey → sign-in → lock → unlock, all audited. 113 agent + 10 web tests.
 - Notes: iCloud Keychain passkeys report sign count 0 (no clone detection possible); WebSocket close-on-expiry lands with M7's live updates.
 
-## M5 allowlist + settings window — next (break down before starting)
+## M5 allowlist + settings window — done
+- [x] T5.1 Allowlist (schema v4): apps (+ sensitive flag), folders (read / read-write, canonical, local only), capabilities (6 toggles, all off by default)
+- [x] T5.2 App identity: packaged → Package Family Name + AUMID (survives Claude's versioned install path); unpackaged → exe path + WinVerifyTrust-verified publisher (Organisation, else CN); unsigned → path + SHA-256. Running-app list (visible, titled, uncloaked top-level windows)
+- [x] T5.3 In-process settings bridge (JSON-RPC over WebView2 messages; no admin HTTP). Page can only add apps by agent-issued keys; mutations audited as `settings.*`
+- [x] T5.4 WebView2 settings window: local files on private host `connector.settings`, navigation/new windows blocked, devtools off in Release, messages accepted only from that origin; tray "Open settings" + double-click; `--settings` start flag
+- [x] T5.5 Desktop UI: Overview · Apps · Folders · Capabilities · Activity · Setup; hover/focus states; Activity wraps at any width
+- [x] One icon everywhere (tray, windows, exe, phone) from `tools/make-icons.ps1`
+- Verified on the laptop by the user: allowed Claude, Terminal (Face ID), Workfolio, Invisiwind; keep-awake on; re-pair via revoke. 154 agent + 19 web tests.
+- Gaps for later: UWP apps hosted by ApplicationFrameHost (e.g. Settings) are listed under the host, not the app; window list takes ~0.5–2 s (signature checks, cached per exe).
+
+## M6 phone shell — next (break down before starting)
 
 ## M3+ — broken down when M2 lands

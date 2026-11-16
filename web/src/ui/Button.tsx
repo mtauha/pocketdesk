@@ -3,9 +3,9 @@ import type { ButtonHTMLAttributes } from 'react'
 type Variant = 'primary' | 'secondary' | 'danger'
 
 const styles: Record<Variant, string> = {
-  primary: 'bg-accent text-white active:opacity-80',
-  secondary: 'border border-accent text-accent active:bg-accent/10',
-  danger: 'border border-danger text-danger active:bg-danger/10',
+  primary: 'bg-accent text-white hover:brightness-110 active:opacity-80',
+  secondary: 'border border-accent text-accent hover:bg-accent/10 active:bg-accent/15',
+  danger: 'border border-danger text-danger hover:bg-danger/10 active:bg-danger/15',
 }
 
 /** Thumb-sized (≥ 48 px) button. */

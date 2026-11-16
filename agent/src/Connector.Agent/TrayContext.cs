@@ -1,5 +1,7 @@
+using Connector.Core.Allowlist;
 using Connector.Core.Audit;
 using Connector.Core.Auth;
+using Connector.Core.Settings;
 using Connector.Core.Security;
 using Connector.Core.Hosting;
 using Connector.Core.Locking;
@@ -28,6 +30,7 @@ internal sealed class TrayContext : ApplicationContext
     public TrayContext(WebApplication app)
     {
         var services = app.Services;
+        _services = services;
         _remote = services.GetRequiredService<RemoteAccessState>();
         _keepAwake = services.GetRequiredService<DisplayKeepAwake>();
         _audit = services.GetRequiredService<AuditLog>();
@@ -43,6 +46,9 @@ internal sealed class TrayContext : ApplicationContext
         var menu = new ContextMenuStrip();
         menu.Items.Add(_statusItem);
         menu.Items.Add(new ToolStripSeparator());
+        var openSettings = new ToolStripMenuItem("Open settings", null, (_, _) => ShowSettings(services)) { Font = new Font(menu.Font, FontStyle.Bold) };
+        menu.Items.Add(openSettings);
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_pauseItem);
         menu.Items.Add("Setup checks…", null, async (_, _) => await ShowSetupChecksAsync());
         menu.Items.Add(new ToolStripSeparator());
@@ -57,11 +63,12 @@ internal sealed class TrayContext : ApplicationContext
 
         _icon = new NotifyIcon
         {
-            Icon = SystemIcons.Application,
+            Icon = AppIcon.Notification,
             ContextMenuStrip = menu,
             Visible = true,
         };
 
+        _icon.DoubleClick += (_, _) => ShowSettings(services);
         _sessionWatcher = new SessionWatcher(_locks);
         _remote.PausedChanged += OnPausedChanged;
         _locks.Changed += _ => UpdateStatus();
@@ -92,6 +99,30 @@ internal sealed class TrayContext : ApplicationContext
         _icon.BalloonTipText = $"{failing} thing(s) stop your phone from connecting. Click to see what to fix.";
         _icon.BalloonTipClicked += async (_, _) => await ShowSetupChecksAsync();
         _icon.ShowBalloonTip(10_000);
+    }
+
+    private SettingsForm? _settingsForm;
+    private IServiceProvider? _services;
+
+    public void OpenSettings() => ShowSettings(_services!);
+
+    private void ShowSettings(IServiceProvider services)
+    {
+        if (_settingsForm is { IsDisposed: false })
+        {
+            if (_settingsForm.WindowState == FormWindowState.Minimized) _settingsForm.WindowState = FormWindowState.Normal;
+            _settingsForm.Activate();
+            return;
+        }
+        var dialogs = new WinFormsHostDialogs(() => _settingsForm, () => ShowPairing(services));
+        var api = new SettingsApi(
+            services.GetRequiredService<AllowlistStore>(), services.GetRequiredService<RunningApps>(),
+            services.GetRequiredService<TrustSettings>(), services.GetRequiredService<PasskeyStore>(),
+            services.GetRequiredService<SessionStore>(), _remote, _audit, _options, dialogs);
+        _settingsForm = new SettingsForm(api.CreateBridge(), _options.WebRootPath, _options.DataDirectory);
+        _settingsForm.FormClosed += (_, _) => _settingsForm = null;
+        _settingsForm.Show();
+        _settingsForm.Activate();
     }
 
     private PairingForm? _pairingForm;

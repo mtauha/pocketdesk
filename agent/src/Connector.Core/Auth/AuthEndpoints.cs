@@ -34,7 +34,7 @@ public static class AuthEndpoints
             var name = ip is null ? null : await TailscaleCli.DeviceNameAsync(ip, http.RequestAborted);
             var label = name is null ? (ip ?? "unknown device") : $"{name} ({ip})";
             var state = pairing.Request(body.Token, label);
-            audit.Write("pairing.request", label, state.ToString(), tailscaleLogin: Login(http));
+            audit.Write("pairing.request", label, Wire(state), tailscaleLogin: Login(http));
             return Results.Json(new { state = Wire(state), device = label });
         });
 
