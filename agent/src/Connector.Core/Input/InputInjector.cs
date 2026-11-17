@@ -23,6 +23,9 @@ public interface IInputInjector
     /// <summary>True if the window in front probably runs elevated, so Windows (UIPI) will drop our input.</summary>
     bool ForegroundIsElevated();
 
+    /// <summary>Title of the window in front — where typing lands — so the owner can tell when away from the laptop. Null if none.</summary>
+    string? ForegroundTitle();
+
     /// <summary>The virtual key and shift state for a character on the current keyboard layout (<c>VkKeyScanW</c>), or -1.</summary>
     short KeyFor(char c);
 }
@@ -39,6 +42,15 @@ public sealed class Win32InputInjector : IInputInjector
     }
 
     public short KeyFor(char c) => VkKeyScanW(c);
+
+    public string? ForegroundTitle()
+    {
+        var hwnd = GetForegroundWindow();
+        if (hwnd == IntPtr.Zero) return null;
+        var buffer = new char[256];
+        var length = GetWindowTextW(hwnd, buffer, buffer.Length);
+        return length > 0 ? new string(buffer, 0, length) : null;
+    }
 
     public bool ForegroundIsElevated()
     {
@@ -171,6 +183,9 @@ public sealed class Win32InputInjector : IInputInjector
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowTextW(IntPtr hWnd, [Out] char[] text, int maxCount);
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);

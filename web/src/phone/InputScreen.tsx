@@ -3,6 +3,7 @@ import { ApiError } from '../lib/api/client'
 import { endMessage, InputLink, startInput, type LaptopInputState, type Modifier, type MouseButton } from '../lib/api/input'
 import { navigate } from '../lib/router'
 import { Button } from '../ui/Button'
+import { echoBackspace, echoKey, echoText, type EchoPiece } from './echo'
 import { diffText, SENTINEL, TrackpadGestures, type PointerSink, type TouchPoint } from './trackpad'
 
 type Phase = 'idle' | 'starting' | 'connecting' | 'live' | 'ended'
@@ -74,9 +75,10 @@ const points = (list: TouchList): TouchPoint[] => Array.from(list, (t) => ({ id:
 export function InputScreen() {
   const [phase, setPhase] = useState<Phase>('idle')
   const [problem, setProblem] = useState<string | null>(null)
-  const [laptop, setLaptop] = useState<LaptopInputState>({ locked: false, elevated: false })
+  const [laptop, setLaptop] = useState<LaptopInputState>({ locked: false, elevated: false, window: null })
   const [mods, setMods] = useState<Modifier[]>([])
   const [typing, setTyping] = useState(false)
+  const [echo, setEcho] = useState<EchoPiece[]>([])
   const modsRef = useRef<Modifier[]>([])
   const pad = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
@@ -106,6 +108,7 @@ export function InputScreen() {
 
   async function start() {
     setProblem(null)
+    setEcho([])
     setPhase('starting')
     try {
       const ticket = await startInput()
@@ -170,7 +173,10 @@ export function InputScreen() {
   }, [gestures])
 
   function pressKey(key: string) {
-    sink.current?.key(key, modsRef.current)
+    if (!sink.current) return
+    const mods = modsRef.current
+    sink.current.key(key, mods)
+    setEcho((e) => echoKey(e, key, mods))
     setModifiers([])
   }
 
@@ -201,8 +207,13 @@ export function InputScreen() {
         resetField()
         return
       }
-      for (let i = 0; i < Math.min(deletes, 100); i++) target.key('Backspace')
+      const backspaces = Math.min(deletes, 100)
+      for (let i = 0; i < backspaces; i++) target.key('Backspace')
       if (insert) target.text(insert)
+      setEcho((e) => {
+        for (let i = 0; i < backspaces; i++) e = echoBackspace(e)
+        return echoText(e, insert)
+      })
     }
     if (el.value === '' || insert.includes('\n') || el.value.length > 200) resetField()
     el.setSelectionRange(el.value.length, el.value.length)
@@ -249,6 +260,8 @@ export function InputScreen() {
       </header>
 
       {status && <p role="alert" className="rounded-xl bg-danger/15 px-3 py-2 text-sm text-danger">{status}</p>}
+
+      {live && <TypedEcho pieces={echo} window={laptop.window} onClear={() => setEcho([])} />}
 
       <div
         ref={pad}
@@ -301,6 +314,31 @@ export function InputScreen() {
         className="pointer-events-none fixed top-0 left-0 h-8 w-8 resize-none opacity-0 text-[16px]"
       />
     </div>
+  )
+}
+
+/** What you've typed and where it's going — for when the laptop screen isn't in sight. */
+function TypedEcho({ pieces, window, onClear }: { pieces: EchoPiece[]; window: string | null; onClear: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    box.current?.scrollTo({ top: box.current.scrollHeight })
+  }, [pieces])
+  return (
+    <section aria-label="Typed on the laptop" className="rounded-2xl bg-card px-3 py-2">
+      <div className="flex items-center gap-2 text-xs text-muted">
+        <p className="min-w-0 flex-1 truncate">{window ? <>Typing into <span className="text-ink">{window}</span></> : 'Typed on the laptop'}</p>
+        {pieces.length > 0 && <button type="button" onClick={onClear} onPointerDown={(e) => e.preventDefault()} className="min-h-7 px-1 text-accent">Clear</button>}
+      </div>
+      <div ref={box} className="mt-1 max-h-20 overflow-y-auto text-[15px] leading-snug whitespace-pre-wrap [overflow-wrap:anywhere]" aria-live="polite">
+        {pieces.length === 0 ? (
+          <span className="text-muted/70">What you type shows here.</span>
+        ) : (
+          pieces.map((p, i) => p.kind === 'text'
+            ? <span key={i}>{p.text}</span>
+            : <span key={i} className="mx-0.5 rounded-md bg-muted/15 px-1.5 py-px text-xs text-muted">{p.label}</span>)
+        )}
+      </div>
+    </section>
   )
 }
 

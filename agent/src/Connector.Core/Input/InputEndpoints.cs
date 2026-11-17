@@ -128,6 +128,7 @@ public sealed class InputConnection(
     private async Task MonitorAsync(WebSocket socket, SemaphoreSlim sendGate, InputLease lease, string? cookie, Func<long> lastInput, CancellationTokenSource receiving)
     {
         bool? wasLocked = null, wasElevated = null;
+        string? wasWindow = null;
         using var timer = new PeriodicTimer(CheckInterval);
         while (socket.State == WebSocketState.Open)
         {
@@ -143,15 +144,24 @@ public sealed class InputConnection(
 
             var locked = locks.IsLocked;
             var elevated = !locked && injector.ForegroundIsElevated();
-            if (locked != wasLocked || elevated != wasElevated)
+            var window = locked ? null : Shorten(injector.ForegroundTitle());
+            if (locked != wasLocked || elevated != wasElevated || window != wasWindow)
             {
-                await SendAsync(socket, sendGate, new { t = "state", locked, elevated });
-                (wasLocked, wasElevated) = (locked, elevated);
+                await SendAsync(socket, sendGate, new { t = "state", locked, elevated, window });
+                (wasLocked, wasElevated, wasWindow) = (locked, elevated, window);
             }
 
             try { await timer.WaitForNextTickAsync(lease.Stopping); }
             catch (OperationCanceledException) { } // stopped: the next pass sends the reason
         }
+    }
+
+    /// <summary>Titles can be long (browser tabs, documents); the phone shows one line. Never audited.</summary>
+    internal static string? Shorten(string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return null;
+        title = title.Trim();
+        return title.Length <= 120 ? title : title[..119] + "…";
     }
 
     private string? EndReason(string? cookie, long lastInputTicks)

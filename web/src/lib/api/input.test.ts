@@ -80,11 +80,11 @@ describe('InputLink', () => {
     const socket = FakeSocket.last
     socket.open()
     socket.receive({ t: 'ready' })
-    socket.receive({ t: 'state', locked: true, elevated: false })
+    socket.receive({ t: 'state', locked: true, elevated: false, window: null })
     socket.receive({ t: 'bye', reason: 'idle' })
     socket.close()
     expect(h.onReady).toHaveBeenCalled()
-    expect(h.onState).toHaveBeenCalledWith({ locked: true, elevated: false })
+    expect(h.onState).toHaveBeenCalledWith({ locked: true, elevated: false, window: null })
     expect(h.onEnd).toHaveBeenCalledExactlyOnceWith('idle')
   })
 

@@ -20,6 +20,9 @@ internal sealed class FakeInjector : IInputInjector
 
     public bool ForegroundIsElevated() => Elevated;
 
+    public string? Title { get; set; } = "Notepad";
+    public string? ForegroundTitle() => Title;
+
     /// <summary>US layout for the few punctuation keys the tests use.</summary>
     public short KeyFor(char c) => c switch { '/' => 0xBF, '?' => 0x1BF, _ => -1 };
 }

@@ -101,7 +101,8 @@
 - [x] Input renews the session (≤ once / 30 s); audit `input.start` / `input.stop` only, never keystrokes
 - [x] Tray: balloon on start, "phone is controlling" tooltip, *Stop phone control* item
 - [x] Phone: System → Mouse & keyboard, full-screen trackpad (move w/ acceleration, tap, double tap, tap-drag, two-finger scroll / right-click), hold-able Left/Right buttons, key row with one-shot modifiers, hidden-field keyboard (diffing handles autocorrect/dictation), wake lock, stops when the app is hidden
-- 309 agent + 62 web tests.
+- [x] Typed echo on the phone (memory only) + title of the window in front in `state` (r4.1)
+- 313 agent + 67 web tests.
 - To check on the iPhone: pointer speed feel (`accelerate` in `web/src/phone/trackpad.ts`), scroll speed (`SCROLL_GAIN`), that `tailscale serve` passes the WebSocket through, typing with autocorrect/dictation, Backspace on an empty field.
 
 ## M3+ — broken down when M2 lands

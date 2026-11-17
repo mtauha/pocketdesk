@@ -4,7 +4,8 @@ import { withStepUp } from './auth'
 
 export type MouseButton = 'left' | 'right' | 'middle'
 export type Modifier = 'ctrl' | 'alt' | 'shift' | 'win'
-export interface LaptopInputState { locked: boolean; elevated: boolean }
+/** `window` is the title of the window in front on the laptop — where typing lands. */
+export interface LaptopInputState { locked: boolean; elevated: boolean; window: string | null }
 
 export interface InputLinkHandlers {
   onReady: () => void
@@ -109,14 +110,20 @@ export class InputLink {
 
   private receive(data: unknown) {
     if (typeof data !== 'string') return
-    let message: { t?: unknown; locked?: unknown; elevated?: unknown; reason?: unknown }
+    let message: { t?: unknown; locked?: unknown; elevated?: unknown; window?: unknown; reason?: unknown }
     try {
       message = JSON.parse(data) as typeof message
     } catch {
       return
     }
     if (message.t === 'ready') this.handlers.onReady()
-    else if (message.t === 'state') this.handlers.onState({ locked: message.locked === true, elevated: message.elevated === true })
+    else if (message.t === 'state') {
+      this.handlers.onState({
+        locked: message.locked === true,
+        elevated: message.elevated === true,
+        window: typeof message.window === 'string' ? message.window : null,
+      })
+    }
     else if (message.t === 'bye' && typeof message.reason === 'string') this.reason = message.reason
   }
 

@@ -312,6 +312,32 @@ public class InputEndpointTests
     }
 
     [Fact]
+    public async Task The_window_in_front_is_reported_when_it_changes()
+    {
+        var (agent, injector) = await StartAsync();
+        await using var _ = agent;
+        using var socket = await OpenAsync(agent, agent.SignInDirect());
+        Assert.Equal("Notepad", (await ReceiveTypeAsync(socket, "state")).GetProperty("window").GetString());
+
+        injector.Title = "Claude — " + new string('x', 300);
+
+        var title = (await ReceiveTypeAsync(socket, "state")).GetProperty("window").GetString()!;
+        Assert.StartsWith("Claude — ", title, StringComparison.Ordinal);
+        Assert.Equal(120, title.Length);
+        Assert.DoesNotContain(Audit(agent), e => $"{e.Target}".Contains("Claude", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task While_locked_no_window_is_reported()
+    {
+        var (agent, _) = await StartAsync(locked: true);
+        await using var _ = agent;
+        using var socket = await OpenAsync(agent, agent.SignInDirect());
+
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, (await ReceiveTypeAsync(socket, "state")).GetProperty("window").ValueKind);
+    }
+
+    [Fact]
     public async Task Input_renews_the_session()
     {
         var time = new ManualTimeProvider(DateTimeOffset.UtcNow);
