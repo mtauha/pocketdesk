@@ -1,32 +1,35 @@
 // Mobile Laptop Connector — tailnet policy ADDITIONS (merge into your existing policy; do not replace it).
 // Admin console → Access controls → JSON editor. Keep every existing section/rule for other-device.
 //
-// IMPORTANT: if your policy still contains the default allow-all rule
+// The laptop is NOT tagged (tagging changes who owns the device), so it is named by its Tailscale IP below.
+// If it ever changes (Machines page → laptop), update "connector-laptop".
+//
+// The "tests" block is success criterion 5. Tailscale runs these tests every time you save the policy and refuses
+// to save if one fails, so saving is safe: a failure only tells you which existing rule still allows too much.
+//
+// IMPORTANT: if your policy contains an allow-all rule such as
 //   {"src": ["*"], "dst": ["*"], "ip": ["*"]}  (grants)   or
 //   {"action": "accept", "src": ["*"], "dst": ["*:*"]}     (acls)
-// then one-way access is NOT enforced until that rule is narrowed. Narrowing it affects other-device,
-// so do that step deliberately (see SPEC.md › Network & trust layout).
+// or a rule letting your own devices reach each other (e.g. autogroup:member → autogroup:self), the "deny" tests
+// below will fail until that rule is narrowed. Narrowing it may affect other-device — decide that deliberately.
 {
-  "tagOwners": {
-    // Who may apply the tag to a device. You (the tailnet admin) only.
-    "tag:connector": ["autogroup:admin"],
-  },
-
   "hosts": {
-    // Your iPhone 15's Tailscale IPv4 (Machines page → my-phone).
+    "connector-laptop": "100.64.0.10", // laptop
     "my-phone": "100.64.0.30",
   },
 
   "grants": [
-    // The ONLY way into the laptop: the iPhone, on HTTPS.
-    { "src": ["my-phone"], "dst": ["tag:connector"], "ip": ["tcp:443"] },
-    // Note: there is deliberately NO grant with "src": ["tag:connector"].
+    // The ONLY way into the laptop: the iPhone, on HTTPS (tailscale serve → agent on 127.0.0.1).
+    { "src": ["my-phone"], "dst": ["connector-laptop"], "ip": ["tcp:443"] },
+    // Deliberately NO grant with the laptop as "src": nothing on the laptop can open a connection to the phone.
   ],
 
   "tests": [
-    // Phone may reach the laptop on 443 only.
-    { "src": "100.64.0.30", "accept": ["tag:connector:443"], "deny": ["tag:connector:22", "tag:connector:47821"] },
-    // Laptop may not start connections to the phone or the home server.
-    { "src": "tag:connector", "deny": ["100.64.0.30:443", "100.64.0.30:80", "tag:server:22"] },
+    // Phone → laptop: HTTPS only.
+    { "src": "100.64.0.30", "accept": ["100.64.0.10:443"], "deny": ["100.64.0.10:22", "100.64.0.10:3389", "100.64.0.10:47821"] },
+    // Laptop → phone: never.
+    { "src": "100.64.0.10", "deny": ["100.64.0.30:443", "100.64.0.30:80", "100.64.0.30:62078"] },
+    // Any other tailnet device → laptop: never (other-device today).
+    { "src": "tag:server", "deny": ["100.64.0.10:443", "100.64.0.10:22", "100.64.0.10:47821"] },
   ],
 }

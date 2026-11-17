@@ -84,6 +84,12 @@
 - Verified on the iPhone by the user (2026-11-17): download via share sheet, upload, Recycle Bin, sideways-scrolling long names. Fixed after first try: folder access was sent as a number, so every folder looked read only on the phone.
 - 240 agent + 38 web tests. 500 MB round trip is M10 criterion 8.
 
-## M10 acceptance — next
+## M10 acceptance — in progress
+- [x] Session ends (idle 10 min / 12 h cap) audited as `auth.session-end` the first time the phone returns
+- [x] Request timing log (`requests.csv`: route template, status, ms; no ids/paths/queries) + `tools/acceptance-report.ps1` (p90)
+- [x] `tools/big-file-check.ps1` for the 500 MB SHA-256 round trip
+- [x] `AcceptanceTests`: nothing un-allowed reachable (17 endpoints), empty lists, session-end audit, request log privacy
+- [x] Tailnet policy rewritten for the untagged laptop (host alias by IP) with tests for all three directions
+- [ ] On-device steps A-F in `tasks/acceptance.md`
 
 ## M3+ — broken down when M2 lands

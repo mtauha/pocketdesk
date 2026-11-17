@@ -47,6 +47,7 @@ public static class AgentHost
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton(database);
         builder.Services.AddSingleton<AuditLog>();
+        builder.Services.AddSingleton<RequestLog>();
         builder.Services.AddSingleton<SettingsStore>();
         builder.Services.AddSingleton<TrustSettings>();
         builder.Services.AddSingleton<PasskeyStore>();
@@ -84,6 +85,7 @@ public static class AgentHost
 
         var app = builder.Build();
 
+        app.UseMiddleware<RequestLogMiddleware>();
         // Only loopback (tailscale serve) is a trusted proxy — the default KnownProxies.
         app.UseForwardedHeaders(new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto });
         app.UseWebSockets();

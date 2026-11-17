@@ -55,6 +55,31 @@ public sealed class SessionStore(Database database, TimeProvider time)
         return time.GetUtcNow() < session.ExpiresAt ? session : null;
     }
 
+    /// <summary>
+    /// If the token belongs to a session that has lapsed (idle 10 min or 12 h cap) but was never ended, ends it and
+    /// returns it with the reason — once, so the end is audited exactly once.
+    /// </summary>
+    public (Session Session, string Reason)? EndIfExpired(string? token)
+    {
+        if (string.IsNullOrEmpty(token) || token.Length > 128) return null;
+        Session session;
+        using (var c = database.Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT id, credential_id, created, last_activity FROM sessions WHERE token_hash = $hash AND revoked = 0;";
+            cmd.Parameters.AddWithValue("$hash", Base64Url.Sha256Hex(token));
+            using var r = cmd.ExecuteReader();
+            if (!r.Read()) return null;
+            session = new Session(r.GetString(0), r.GetString(1),
+                DateTimeOffset.Parse(r.GetString(2), CultureInfo.InvariantCulture),
+                DateTimeOffset.Parse(r.GetString(3), CultureInfo.InvariantCulture));
+        }
+        if (time.GetUtcNow() < session.ExpiresAt) return null;
+        if (Exec("UPDATE sessions SET revoked = 1 WHERE id = $id AND revoked = 0;", ("$id", session.Id)) == 0) return null;
+        var reason = session.ExpiresAt == session.Created + AbsoluteLifetime ? "12 h limit" : "idle 10 min";
+        return (session, reason);
+    }
+
     /// <summary>Records user activity; the idle window restarts. Has no effect past the absolute cap.</summary>
     public Session Touch(Session session)
     {
