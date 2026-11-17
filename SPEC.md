@@ -133,6 +133,7 @@ Deny by default. Edited only in the desktop settings window (in-process bridge).
 - **Capability** — toggles: lock, sleep, keep-awake, shutdown/restart, clipboard read, clipboard write, remote input (r4), (wake display).
 
 ### `windows`
+- **Live sync (r4.2, owner's request):** `GET /api/events` (Server-Sent Events, session required) sends `changed: allowlist|system` when settings or the lock state change; the phone re-reads the screens it shows with no user intent, so it never renews the session. The stream ends with the session or on pause.
 - `GET /api/apps` → allowed apps `{ appId, name, icon, sensitive, running, windows: [{ windowId, title, state }] }`
 - `GET /api/windows/{windowId}/snapshot` → `{ texts: [...], controls: [{ controlId, type, name, ancestorPath, actions, value?, toggled?, expanded?, enabled }] }`
   - **Controls** = every on-screen, named element supporting Invoke / Toggle / Value / ExpandCollapse / SelectionItem. **Texts** = visible named Text elements in document order. No app-specific code.

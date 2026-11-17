@@ -130,5 +130,6 @@ npm --prefix web run build                           # → agent wwwroot
 
 - Window close (step-up) and pins.
 - WebSocket live updates for app snapshots (polling at ≤ 0.5 Hz is used instead). The input module is the first WebSocket.
+- Settings changes reach the phone live through `GET /api/events` (SSE, r4.2). App window snapshots still poll.
 - UWP apps under ApplicationFrameHost are listed under the host.
 - A 500 MB download may exceed iOS memory; spec v0.2 considers chunked or streamed alternatives.

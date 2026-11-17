@@ -33,7 +33,7 @@ export function Row({ children, onClick, chevron }: { children: ReactNode; onCli
 
 export function Badge({ children, tone = 'muted' }: { children: ReactNode; tone?: 'muted' | 'accent' | 'ok' }) {
   const style = { muted: 'bg-muted/15 text-muted', accent: 'bg-accent/15 text-accent', ok: 'bg-ok/15 text-ok' }[tone]
-  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${style}`}>{children}</span>
+  return <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${style}`}>{children}</span>
 }
 
 function State({ loading, error, empty, children }: { loading: boolean; error: unknown; empty: boolean; children: ReactNode }) {
@@ -58,7 +58,7 @@ export function AppsScreen() {
           <Row key={app.id} chevron onClick={() => navigate(`/apps/${encodeURIComponent(app.id)}`)}>
             <div className="flex items-center gap-2">
               <span className={`h-2 w-2 shrink-0 rounded-full ${app.running ? 'bg-ok' : 'bg-muted/40'}`} />
-              <p className="truncate text-[17px] font-medium">{app.name}</p>
+              <p className="min-w-0 truncate text-[17px] font-medium">{app.name}</p>
               {app.sensitive && <Badge tone="accent">Face ID</Badge>}
             </div>
             <p className="mt-0.5 truncate text-sm text-muted">
@@ -85,7 +85,7 @@ export function FilesScreen() {
         {folders.data?.map((f) => (
           <Row key={f.id} chevron={f.available} onClick={f.available ? () => navigate(`/files/${encodeURIComponent(f.id)}`) : undefined}>
             <div className="flex items-center gap-2">
-              <p className="truncate text-[17px] font-medium">{f.name}</p>
+              <p className="min-w-0 truncate text-[17px] font-medium">{f.name}</p>
               <Badge>{f.mode === 'read-write' ? 'Read & write' : 'Read only'}</Badge>
             </div>
             <p className={`mt-0.5 truncate text-sm ${f.available ? 'text-muted' : 'text-danger'}`}>{f.available ? f.path : 'Folder missing on the laptop'}</p>

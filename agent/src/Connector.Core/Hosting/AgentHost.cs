@@ -111,6 +111,7 @@ public static class AgentHost
         api.MapStatus();
         api.MapAuth();
         api.MapPhone();
+        api.MapLiveEvents();
         api.MapWindows();
         api.MapSystem();
         api.MapFiles();
