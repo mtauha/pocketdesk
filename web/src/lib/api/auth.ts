@@ -54,6 +54,10 @@ export async function withStepUp<T>(method: 'POST' | 'PUT' | 'DELETE', path: str
     body: text,
     credentials: 'same-origin',
   })
-  if (!response.ok) throw new ApiError(response.status, `${method} ${path} failed with ${response.status}`)
+  if (!response.ok) {
+    const error: unknown = await response.json().catch(() => undefined)
+    const code = typeof error === 'object' && error !== null && 'error' in error ? String((error as { error: unknown }).error) : undefined
+    throw new ApiError(response.status, `${method} ${path} failed with ${response.status}`, code, error)
+  }
   return (await response.json()) as T
 }

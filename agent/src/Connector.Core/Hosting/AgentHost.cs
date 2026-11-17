@@ -3,6 +3,7 @@ using Connector.Core.Allowlist;
 using Connector.Core.Audit;
 using Connector.Core.Auth;
 using Microsoft.AspNetCore.Routing;
+using Connector.Core.Files;
 using Connector.Core.Locking;
 using Connector.Core.Machine;
 using Connector.Core.Phone;
@@ -69,6 +70,11 @@ public static class AgentHost
             builder.Services.AddSingleton<IPowerRequest>(sp => sp.GetRequiredService<DisplayKeepAwake>());
         }
         builder.Services.AddSingleton<KeepAwake>();
+        builder.Services.AddSingleton<UploadGrants>();
+        if (!builder.Services.Any(s => s.ServiceType == typeof(IRecycleBin)))
+        {
+            builder.Services.AddSingleton<IRecycleBin, ShellRecycleBin>();
+        }
         if (!builder.Services.Any(s => s.ServiceType == typeof(ISystemActions)))
         {
             builder.Services.AddSingleton<ISystemActions, Win32SystemActions>();
@@ -83,6 +89,8 @@ public static class AgentHost
         app.UseWebSockets();
         app.UseMiddleware<RemoteGuardMiddleware>();
         app.UseMiddleware<SessionMiddleware>();
+        app.UseRouting();
+        app.UseStepUpBuffering();
 
         app.UseDefaultFiles();
         app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = SetCacheHeaders });
@@ -93,6 +101,7 @@ public static class AgentHost
         api.MapPhone();
         api.MapWindows();
         api.MapSystem();
+        api.MapFiles();
         configureApi?.Invoke(api);
 
         // Unknown API paths are real 404s, never the app shell.

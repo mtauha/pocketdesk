@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { navigate, usePath } from '../lib/router'
 import { AppDetailScreen } from './AppScreen'
 import { AppsScreen, FilesScreen } from './screens'
+import { FolderScreen } from './FolderScreen'
 import { SystemScreen } from './SystemScreen'
 
 type Tab = 'apps' | 'files' | 'system'
@@ -51,11 +52,18 @@ export function PhoneShell({ onLock }: { onLock: () => void }) {
   const path = usePath()
   const tab = tabFor(path)
   const appMatch = /^\/apps\/([^/]+)$/.exec(path)
+  const folderMatch = /^\/files\/([^/]+)((?:\/[^/]+)*)\/?$/.exec(path)
 
   return (
     <div className="mx-auto max-w-md pb-28">
       {appMatch ? (
         <AppDetailScreen id={decodeURIComponent(appMatch[1]!)} />
+      ) : folderMatch ? (
+        <FolderScreen
+          key={path}
+          root={decodeURIComponent(folderMatch[1]!)}
+          path={folderMatch[2]!.split('/').filter(Boolean).map(decodeURIComponent).join('/')}
+        />
       ) : tab === 'files' ? (
         <FilesScreen />
       ) : tab === 'system' ? (

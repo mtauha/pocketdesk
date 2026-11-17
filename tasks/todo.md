@@ -73,6 +73,16 @@
 - Deviation: clipboard read is `POST /api/clipboard/read` (not GET) so the step-up binds to a request body like every other.
 - 199 agent + 33 web tests. Not yet tried on the iPhone.
 
-## M9 files — next
+## M9 files — done
+- [x] `GET /api/files?root&path` (list, folders first, hidden/system skipped, ≤ 2000) · `GET /api/files/content` (streamed, range support, audited once per download)
+- [x] Upload: `POST /api/files/upload/start {root,path,name,size}` (Face ID; read-write roots; ≤ 500 MB) → single-use 10-min upload id → `PUT /api/files/upload/{id}` raw bytes; exact size enforced, hidden `.part` temp then move; never overwrites ("name (2).ext")
+- [x] Delete: `POST /api/files/delete {root,path}` (Face ID; read-write roots) → Recycle Bin only. Refused (never nuked) on non-fixed drives, bins set to delete immediately, or items larger than the bin; shell call also asks for a nuke warning. Root itself can't be deleted
+- [x] Path safety: lexical (`..`, `:`/ADS, device names incl. with extensions, UNC, `\?\`, trailing dot/space, control chars) + final path of the opened handle (GetFinalPathNameByHandle) inside the root's final path; junction escape tested
+- [x] Fixed: step-up approvals never matched on endpoints that also bind a JSON body (binding consumed it before hashing). Step-up endpoints now buffer their body before binding.
+- [x] Phone: roots → folders (`/files/{root}/{path…}`), file sheet with background download + progress → iOS share sheet (one more tap if the gesture expired), upload with progress, Recycle Bin confirm
+- Deviations: delete is `POST /files/delete` with a JSON body and upload is start + PUT, so Face ID binds to the exact target without hashing 500 MB.
+- 239 agent + 38 web tests. Not yet tried on the iPhone; 500 MB round trip is M10 criterion 8.
+
+## M10 acceptance — next
 
 ## M3+ — broken down when M2 lands

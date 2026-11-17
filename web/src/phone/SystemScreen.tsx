@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { useSystem } from '../lib/api/phone'
 import { lockLaptop, readClipboard, restartLaptop, setKeepAwake, shutDownLaptop, sleepLaptop, writeClipboard } from '../lib/api/system'
 import { Button } from '../ui/Button'
+import { Sheet } from '../ui/Sheet'
 import { Switch } from '../ui/Switch'
 import { ScreenHeader } from './ScreenHeader'
 import { Badge, Group, Row } from './screens'
@@ -284,24 +285,15 @@ function PillButton({ children, onClick, disabled, subtle }: { children: ReactNo
 /** Bottom sheet for actions that cut off remote access. */
 function ConfirmSheet({ confirm, onConfirm, onCancel }: { confirm: Confirm; onConfirm: () => void; onCancel: () => void }) {
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center">
-      <button type="button" aria-label="Cancel" tabIndex={-1} onClick={onCancel} className="sheet-backdrop absolute inset-0 bg-black/45" />
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="confirm-title"
-        aria-describedby="confirm-message"
-        className="sheet relative w-full max-w-md rounded-t-3xl bg-card px-5 pt-5 pb-[max(20px,env(safe-area-inset-bottom))] shadow-2xl"
-      >
-        <h2 id="confirm-title" className="text-center text-lg font-semibold">{confirm.title}</h2>
-        <p id="confirm-message" className="mt-2 mb-5 text-center text-[15px] text-muted">{confirm.message}</p>
-        <div className="space-y-2.5">
-          <Button variant={confirm.danger ? 'danger' : 'primary'} onClick={onConfirm}>
-            {confirm.faceId ? `${confirm.action} with Face ID` : confirm.action}
-          </Button>
-          <Button variant="secondary" className="border-transparent" onClick={onCancel} autoFocus>Cancel</Button>
-        </div>
+    <Sheet alert labelledBy="confirm-title" describedBy="confirm-message" onDismiss={onCancel}>
+      <h2 id="confirm-title" className="text-center text-lg font-semibold">{confirm.title}</h2>
+      <p id="confirm-message" className="mt-2 mb-5 text-center text-[15px] text-muted">{confirm.message}</p>
+      <div className="space-y-2.5">
+        <Button variant={confirm.danger ? 'danger' : 'primary'} onClick={onConfirm}>
+          {confirm.faceId ? `${confirm.action} with Face ID` : confirm.action}
+        </Button>
+        <Button variant="secondary" className="border-transparent" onClick={onCancel} autoFocus>Cancel</Button>
       </div>
-    </div>
+    </Sheet>
   )
 }

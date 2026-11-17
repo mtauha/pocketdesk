@@ -78,12 +78,12 @@ export function FilesScreen() {
   return (
     <>
       <ScreenHeader title="Files" />
-      <Group footer="Browsing, downloads and uploads arrive in a later update.">
+      <Group footer="Only folders you allow in Connector settings on the laptop appear here.">
         <State loading={folders.isPending} error={folders.error} empty={folders.data?.length === 0}>
           <p className="px-4 py-6 text-center text-muted">No folders allowed yet.</p>
         </State>
         {folders.data?.map((f) => (
-          <Row key={f.id}>
+          <Row key={f.id} chevron={f.available} onClick={f.available ? () => navigate(`/files/${encodeURIComponent(f.id)}`) : undefined}>
             <div className="flex items-center gap-2">
               <p className="truncate text-[17px] font-medium">{f.name}</p>
               <Badge>{f.mode === 'read-write' ? 'Read & write' : 'Read only'}</Badge>

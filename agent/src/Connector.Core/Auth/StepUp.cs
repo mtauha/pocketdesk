@@ -41,20 +41,35 @@ public sealed class StepUpGrants(TimeProvider time)
     public static string NormalizeMethod(string method) => method.ToUpperInvariant();
 }
 
+/// <summary>Endpoint marker: the request body must stay readable for the step-up hash after model binding.</summary>
+public sealed class StepUpRequiredMetadata;
+
 public static class StepUpEndpointExtensions
 {
-    private const int MaxHashedBody = 1024 * 1024;
+    internal const int MaxHashedBody = 1024 * 1024;
+
+    /// <summary>
+    /// Buffers step-up requests' bodies before binding reads them, so the filter can hash the exact bytes.
+    /// Must run after routing (endpoint known) and before the endpoint.
+    /// </summary>
+    public static IApplicationBuilder UseStepUpBuffering(this IApplicationBuilder app) => app.Use((http, next) =>
+    {
+        if (http.GetEndpoint()?.Metadata.GetMetadata<StepUpRequiredMetadata>() is not null) http.Request.EnableBuffering(MaxHashedBody);
+        return next(http);
+    });
 
     /// <summary>Requires a fresh step-up approval bound to this exact request (method, path+query, body).</summary>
     public static TBuilder RequireStepUp<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder
     {
+        builder.WithMetadata(new StepUpRequiredMetadata());
         builder.AddEndpointFilter(async (context, next) =>
         {
             var http = context.HttpContext;
             var session = SessionMiddleware.Current(http);
             if (session is null) return Results.Json(new { error = "signin-required" }, statusCode: StatusCodes.Status401Unauthorized);
 
-            http.Request.EnableBuffering(MaxHashedBody);
+            if (!http.Request.Body.CanSeek) http.Request.EnableBuffering(MaxHashedBody); // no body binding happened
+            http.Request.Body.Position = 0; // binding may already have read it
             using var buffer = new MemoryStream();
             await http.Request.Body.CopyToAsync(buffer, http.RequestAborted);
             http.Request.Body.Position = 0;

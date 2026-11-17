@@ -260,6 +260,90 @@ describe('System screen', () => {
   })
 })
 
+describe('Files', () => {
+  const listing = (mode: 'read' | 'read-write') => () => json({
+    root: { id: 'f1', name: 'Shared', mode },
+    path: '',
+    entries: [
+      { name: 'Reports', kind: 'folder', size: null, modified: '2026-11-10T09:00:00Z' },
+      { name: 'q3.txt', kind: 'file', size: 13, modified: '2026-11-11T09:00:00Z' },
+    ],
+    truncated: false,
+  })
+
+  it('opens an allowed folder from the Files tab', async () => {
+    stubApi({
+      '/api/auth/session': signedIn,
+      '/api/folders': () => json([{ id: 'f1', name: 'Shared', path: 'D:\\Shared', mode: 'read-write', available: true }]),
+      '/api/files?root=f1&path=': listing('read-write'),
+    })
+    history.replaceState(null, '', '/files')
+    renderApp()
+
+    fireEvent.click(await screen.findByRole('button', { name: /Shared/ }))
+
+    expect(await screen.findByText('q3.txt')).toBeInTheDocument()
+    expect(location.pathname).toBe('/files/f1')
+    expect(screen.getByRole('button', { name: 'Upload' })).toBeInTheDocument()
+  })
+
+  it('opens subfolders by path', async () => {
+    const fetchMock = stubApi({ '/api/auth/session': signedIn, '/api/files?root=f1&path=': listing('read'), '/api/files?root=f1&path=Reports': listing('read') })
+    history.replaceState(null, '', '/files/f1')
+    renderApp()
+
+    fireEvent.click(await screen.findByRole('button', { name: /Reports/ }))
+
+    await waitFor(() => expect(fetchMock.mock.calls.some((c) => c[0] === '/api/files?root=f1&path=Reports')).toBe(true))
+    expect(location.pathname).toBe('/files/f1/Reports')
+  })
+
+  it('hides upload and delete in read-only folders', async () => {
+    stubApi({ '/api/auth/session': signedIn, '/api/files?root=f1&path=': listing('read') })
+    history.replaceState(null, '', '/files/f1')
+    renderApp()
+
+    fireEvent.click(await screen.findByRole('button', { name: /q3\.txt/ }))
+
+    expect(screen.queryByRole('button', { name: 'Upload' })).not.toBeInTheDocument()
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save or share' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Recycle Bin/ })).not.toBeInTheDocument()
+  })
+
+  it('downloads in the background and hands the file to the share sheet', async () => {
+    const share = vi.fn(() => Promise.resolve())
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator) as Navigator, { canShare: () => true, share }))
+    stubApi({
+      '/api/auth/session': signedIn,
+      '/api/files?root=f1&path=': listing('read-write'),
+      '/api/files/content?root=f1&path=q3.txt': () => new Response('quarter three', { headers: { 'Content-Type': 'text/plain', 'Content-Length': '13' } }),
+    })
+    history.replaceState(null, '', '/files/f1')
+    renderApp()
+
+    fireEvent.click(await screen.findByRole('button', { name: /q3\.txt/ }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save or share' }))
+
+    await waitFor(() => expect(share).toHaveBeenCalled())
+    const [{ files }] = share.mock.calls[0] as unknown as [{ files: File[] }]
+    expect(files[0]!.name).toBe('q3.txt')
+    expect(await files[0]!.text()).toBe('quarter three')
+    expect(location.pathname).toBe('/files/f1')
+  })
+
+  it('confirms before moving a file to the Recycle Bin', async () => {
+    stubApi({ '/api/auth/session': signedIn, '/api/files?root=f1&path=': listing('read-write') })
+    history.replaceState(null, '', '/files/f1')
+    renderApp()
+
+    fireEvent.click(await screen.findByRole('button', { name: /q3\.txt/ }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Move to Recycle Bin' }))
+
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('restore it there')
+    expect(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Move to Recycle Bin with Face ID' })).toBeInTheDocument()
+  })
+})
+
 describe('Pairing page', () => {
   it('presents the token, removes it from the URL and waits for the laptop', async () => {
     history.replaceState(null, '', '/pair#one-time-token')
