@@ -92,4 +92,16 @@
 - [x] Tailnet policy rewritten for the untagged laptop (host alias by IP) with tests for all three directions
 - [ ] On-device steps A-F in `tasks/acceptance.md`
 
+## M11 input (phone as mouse and keyboard, SPEC amendment r4) — built, not yet tried on the iPhone
+- [x] Capability `remote-input` (off by default → 404 before Face ID); desktop Capabilities toggle
+- [x] `POST /api/input/start` (Face ID every start) → 30 s single-use ticket bound to the session; `WS /api/input/live`, ticket as the first message (never in a URL)
+- [x] `InputController`: strict message parsing (move / button / scroll / text / key), clamps, fixed key list, Ctrl+letter layout-independent; held buttons released on every exit
+- [x] `Win32InputInjector` (`SendInput`), foreground-elevation probe (UIPI), dropped while locked
+- [x] Ends on: phone, 5 min idle, session end/revoke, pause, capability off, replaced, tray *Stop phone control*; reason sent as `bye`
+- [x] Input renews the session (≤ once / 30 s); audit `input.start` / `input.stop` only, never keystrokes
+- [x] Tray: balloon on start, "phone is controlling" tooltip, *Stop phone control* item
+- [x] Phone: System → Mouse & keyboard, full-screen trackpad (move w/ acceleration, tap, double tap, tap-drag, two-finger scroll / right-click), hold-able Left/Right buttons, key row with one-shot modifiers, hidden-field keyboard (diffing handles autocorrect/dictation), wake lock, stops when the app is hidden
+- 309 agent + 62 web tests.
+- To check on the iPhone: pointer speed feel (`accelerate` in `web/src/phone/trackpad.ts`), scroll speed (`SCROLL_GAIN`), that `tailscale serve` passes the WebSocket through, typing with autocorrect/dictation, Backspace on an empty field.
+
 ## M3+ — broken down when M2 lands

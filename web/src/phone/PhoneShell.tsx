@@ -3,6 +3,7 @@ import { navigate, usePath } from '../lib/router'
 import { AppDetailScreen } from './AppScreen'
 import { AppsScreen, FilesScreen } from './screens'
 import { FolderScreen } from './FolderScreen'
+import { InputScreen } from './InputScreen'
 import { SystemScreen } from './SystemScreen'
 
 type Tab = 'apps' | 'files' | 'system'
@@ -53,6 +54,9 @@ export function PhoneShell({ onLock }: { onLock: () => void }) {
   const tab = tabFor(path)
   const appMatch = /^\/apps\/([^/]+)$/.exec(path)
   const folderMatch = /^\/files\/([^/]+)((?:\/[^/]+)*)\/?$/.exec(path)
+
+  // Full screen: the trackpad needs every pixel, and a stray tab tap would end control.
+  if (path === '/system/input') return <InputScreen />
 
   return (
     <div className="mx-auto max-w-md pb-28">

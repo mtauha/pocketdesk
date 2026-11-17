@@ -44,6 +44,8 @@ public enum Capability
     ShutdownRestart,
     ClipboardRead,
     ClipboardWrite,
+    /// <summary>Phone as mouse and keyboard (SPEC › input, amendment r4).</summary>
+    RemoteInput,
 }
 
 public static class CapabilityNames
@@ -56,6 +58,7 @@ public static class CapabilityNames
         Capability.ShutdownRestart => "shutdown-restart",
         Capability.ClipboardRead => "clipboard-read",
         Capability.ClipboardWrite => "clipboard-write",
+        Capability.RemoteInput => "remote-input",
         _ => throw new ArgumentOutOfRangeException(nameof(c)),
     };
 

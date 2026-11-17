@@ -4,6 +4,7 @@ using Connector.Core.Auth;
 using Connector.Core.Settings;
 using Connector.Core.Security;
 using Connector.Core.Hosting;
+using Connector.Core.Input;
 using Connector.Core.Locking;
 using Connector.Core.Power;
 using Connector.Core.Setup;
@@ -27,6 +28,8 @@ internal sealed class TrayContext : ApplicationContext
     private readonly AgentOptions _options;
     private readonly AutoStart _autoStart;
     private readonly ToolStripMenuItem _autoStartItem;
+    private readonly ToolStripMenuItem _stopInputItem;
+    private readonly InputSessions _input;
 
     public TrayContext(WebApplication app)
     {
@@ -37,6 +40,7 @@ internal sealed class TrayContext : ApplicationContext
         _keepAwakePolicy = services.GetRequiredService<KeepAwake>();
         _audit = services.GetRequiredService<AuditLog>();
         _locks = services.GetRequiredService<LockMonitor>();
+        _input = services.GetRequiredService<InputSessions>();
         var options = services.GetRequiredService<AgentOptions>();
 
         _options = options;
@@ -45,8 +49,10 @@ internal sealed class TrayContext : ApplicationContext
         _statusItem = new ToolStripMenuItem { Enabled = false };
         _pauseItem = new ToolStripMenuItem("Pause remote access", null, (_, _) => _remote.SetPaused(!_remote.IsPaused));
         _autoStartItem = new ToolStripMenuItem("Start with Windows", null, (_, _) => ToggleAutoStart()) { Checked = _autoStart.IsEnabled };
+        _stopInputItem = new ToolStripMenuItem("Stop phone control", null, (_, _) => _input.StopAll("stopped-on-laptop")) { Visible = false };
         var menu = new ContextMenuStrip();
         menu.Items.Add(_statusItem);
+        menu.Items.Add(_stopInputItem);
         menu.Items.Add(new ToolStripSeparator());
         var openSettings = new ToolStripMenuItem("Open settings", null, (_, _) => ShowSettings(services)) { Font = new Font(menu.Font, FontStyle.Bold) };
         menu.Items.Add(openSettings);
@@ -74,6 +80,7 @@ internal sealed class TrayContext : ApplicationContext
         _sessionWatcher = new SessionWatcher(_locks);
         _remote.PausedChanged += OnPausedChanged;
         _locks.Changed += OnLockChanged;
+        _input.ActiveChanged += OnInputChanged;
         Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
 
         _audit.Write("agent.start", null, "ok");
@@ -188,6 +195,18 @@ internal sealed class TrayContext : ApplicationContext
         UpdateStatus();
     }
 
+    /// <summary>The laptop must always show when the phone has the mouse and keyboard (SPEC › input › On the laptop).</summary>
+    private void OnInputChanged(bool active)
+    {
+        if (_icon.ContextMenuStrip?.InvokeRequired == true)
+        {
+            _icon.ContextMenuStrip.BeginInvoke(() => OnInputChanged(active));
+            return;
+        }
+        if (active) _icon.ShowBalloonTip(5000, "Connector", "Your phone is controlling the mouse and keyboard. Stop it from the tray menu.", ToolTipIcon.Info);
+        UpdateStatus();
+    }
+
     private void OnPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
     {
         if (e.Mode == Microsoft.Win32.PowerModes.Resume) ApplyKeepAwake();
@@ -216,7 +235,9 @@ internal sealed class TrayContext : ApplicationContext
         var state = _remote.IsPaused ? "paused" : "on";
         _statusItem.Text = $"Remote access: {state}";
         _pauseItem.Checked = _remote.IsPaused;
-        _icon.Text = $"Connector — remote access {state}";
+        var controlling = _input.IsActive;
+        _stopInputItem.Visible = controlling;
+        _icon.Text = controlling ? "Connector — phone is controlling" : $"Connector — remote access {state}";
     }
 
     private static void OpenFolder(string path)
@@ -238,6 +259,7 @@ internal sealed class TrayContext : ApplicationContext
         {
             _remote.PausedChanged -= OnPausedChanged;
             _locks.Changed -= OnLockChanged;
+            _input.ActiveChanged -= OnInputChanged;
             Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
             _sessionWatcher.Dispose();
             _keepAwake.Dispose();

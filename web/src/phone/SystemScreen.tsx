@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { useSystem } from '../lib/api/phone'
+import { navigate } from '../lib/router'
 import { lockLaptop, readClipboard, restartLaptop, setKeepAwake, shutDownLaptop, sleepLaptop, writeClipboard } from '../lib/api/system'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
@@ -89,6 +90,19 @@ export function SystemScreen({ onLock }: { onLock: () => void }) {
           </Row>
         )}
       </Group>
+
+      {can('remote-input') && (
+        <Section title="Control">
+          <ActionRow
+            label="Mouse & keyboard"
+            note="Use your iPhone as the laptop’s trackpad and keyboard."
+            faceId
+            busy={false}
+            disabled={busy !== ''}
+            onClick={() => navigate('/system/input')}
+          />
+        </Section>
+      )}
 
       {notice && (
         <p role="status" className={`mb-4 rounded-xl px-4 py-2.5 text-sm ${notice.tone === 'ok' ? 'bg-ok/15 text-ok' : 'bg-danger/15 text-danger'}`}>{notice.text}</p>

@@ -23,7 +23,7 @@ Every milestone was verified on the real iPhone by the owner.
 | M9 files | 9d6643d, e01aed3 | e01aed3 fixed FolderMode sent as a number |
 | M10 acceptance tooling | a6556b5, e254a8c, b84ddae, 89f6575 | |
 
-Tests: **262 agent (xUnit v3) + 38 web (Vitest)**, all green.
+Tests: **309 agent (xUnit v3) + 62 web (Vitest)**, all green (after M11).
 
 ### Acceptance (SPEC › Success Criteria) — `tasks/acceptance.md`
 - ✅ **1** Workfolio clock-out, **2** Claude prompt + Send, **4** nothing un-allowed reachable, **5** tailnet policy saved with all tests passing, **6** session ends after 10 min.
@@ -32,22 +32,26 @@ Tests: **262 agent (xUnit v3) + 38 web (Vitest)**, all green.
 - ☐ **8 500 MB round trip.** `D:\Projects\connector-500MB-test.bin` and `.sha256` are **already created and still on disk**. The owner downloads it in the Home Screen app (Save to Files), uploads it back to Projects, then run `tools/big-file-check.ps1 -Verify -Folder D:\Projects`, then `-Clean`. Risk: iOS may not hold 500 MB in memory for the share sheet.
 - ☐ **9 Audit check.** After the above, confirm that `auth.session-end` now appears (the b84ddae fix is not yet seen live). Also confirm everything is audited and on mobile data. It's unconfirmed whether A/B/E were done with Wi-Fi off.
 
-## Next idea (owner's request): the phone as mouse and keyboard for the laptop
+## Phone as mouse and keyboard (M11, 2026-11-17) — built, needs the iPhone
 
-Not designed yet. Start with the `spec-driven-development` / `idea-refine` flow, then amend SPEC.md (new module, e.g. `input`). Points to settle:
-- **Mechanism:** trackpad surface + keyboard on the phone → agent `SendInput` (relative mouse moves, clicks, scroll, Unicode text, special keys/combos).
-- **Transport:** low latency matters more here than anywhere else. Use a WebSocket (`app.UseWebSockets()` is already in the pipeline but unused) rather than polling. Coalesce move events (~60 Hz) and keep the Origin check on the upgrade.
-- **Security:** this is effectively full control of the laptop.
-  - Needs its own capability toggle (off by default) and Face ID per session or per use, like a sensitive app.
-  - Audit start/stop only, never keystrokes.
-  - Consider auto-stop on idle and a visible indicator on the laptop while active.
-- **Windows limits:** `SendInput` can't reach the secure desktop (lock screen, UAC), so it can't type the Windows password; that's by design. UIPI blocks input into elevated windows from the non-elevated agent. Note both in the UI.
-- **UX (iOS 26):**
-  - Full-screen trackpad: one finger moves, tap clicks, two-finger tap right-clicks, two-finger drag scrolls.
-  - Keyboard via a hidden input. Handle `beforeinput`/composition for autocorrect and dictation.
-  - Modifier row (Ctrl / Alt / Win / Esc / Tab / arrows).
-  - Optional screen preview later: out of scope unless asked.
-- Must work while the laptop is locked? No: input goes nowhere useful on the lock screen. Say so.
+SPEC amendment r4 adds module `input`; details in SPEC › `input` and `tasks/todo.md` › M11. In short:
+- **Turn it on:** laptop settings → Capabilities → *Mouse & keyboard* (off by default).
+- **Use it:** phone → System → *Mouse & keyboard* → *Start with Face ID*. Face ID every start; one controller at a time.
+- **Wire:** `POST /api/input/start` (step-up) → single-use 30 s ticket → `WS /api/input/live`, ticket as first message. JSON messages; moves/scrolls coalesced per animation frame on the phone. Agent → `SendInput` (`Connector.Core/Input/`).
+- **Ends on** 5 min idle, session end, pause, capability off, a new start, or tray *Stop phone control*. Held buttons are always released.
+- **Audit:** `input.start` / `input.stop` only. Never keystrokes.
+- **Laptop shows it:** tray balloon on start, tooltip "phone is controlling", tray item *Stop phone control*.
+- **Limits shown on the phone:** nothing on the lock screen (input dropped, phone says so), admin windows ignore input (UIPI, phone says "An admin window is in front").
+
+**Not deployed yet.** Stopping the running agent was blocked for me, so the owner needs to: quit Connector from the tray, `dotnet build agent/Connector.slnx`, start `Connector.exe`. The web build is already in `wwwroot`.
+
+**To check on the iPhone** (first real run):
+1. `tailscale serve` passes the WebSocket upgrade through (if "Connecting…" hangs, this is the first suspect).
+2. Pointer speed and scroll speed feel right. Tune `accelerate()` and `SCROLL_GAIN` in `web/src/phone/trackpad.ts`. Windows' "Enhance pointer precision" stacks on top.
+3. Tap, double tap, tap-then-drag (moves a window without maximising it), two-finger scroll and right-click.
+4. Keyboard: autocorrect replacing a word, dictation, Backspace on an empty field, Return, Ctrl + C via the key row.
+5. Lock the laptop while connected: the phone should say input is ignored.
+6. The tray balloon and *Stop phone control*.
 
 ## Architecture in one breath
 
@@ -66,18 +70,19 @@ Not designed yet. Start with the `spec-driven-development` / `idea-refine` flow,
   - `Power/`: `KeepAwake` policy over `IPowerRequest`.
   - `Files/`: `PathGuard` lexical + final-path checks; `IRecycleBin`, which never nukes.
   - `Auth/`: includes `SessionExpirySweeper`, every 30 s.
+  - `Input/`: `InputController` (message → events), `IInputInjector` (`SendInput`), `InputSessions` (tickets, one lease), `InputConnection` (WebSocket loop).
   - Others: `Allowlist/`, `Settings/` (WebView2 JSON-RPC bridge, no admin HTTP), `Phone/`, `Status/`.
 - **Capabilities** gate system actions: off returns 404, checked before step-up (`RequireCapability`).
 - **Web** (`web/`): React 19 + TS strict + Vite 8 + Tailwind v4 + vite-plugin-pwa + TanStack Query.
   - Builds into `agent/src/Connector.Agent/wwwroot`.
   - `isDesktop` → settings UI inside WebView2; otherwise the phone UI.
-  - Phone routes: `/apps`, `/apps/{id}`, `/files`, `/files/{root}/{path…}`, `/system`. Navigation API router with view transitions.
+  - Phone routes: `/apps`, `/apps/{id}`, `/files`, `/files/{root}/{path…}`, `/system`, `/system/input` (full screen, no tab bar). Navigation API router with view transitions.
   - Shared `ui/Sheet`, `ui/Button`, `ui/Switch`.
 
 ## How to build, run, deploy
 
 ```
-dotnet test agent/tests/Connector.Core.Tests        # 262 tests
+dotnet test agent/tests/Connector.Core.Tests        # 309 tests
 npm --prefix web test                                # or: cd web; npx vitest run
 npm --prefix web run build                           # → agent wwwroot
 ```
@@ -119,6 +124,6 @@ npm --prefix web run build                           # → agent wwwroot
 ## Deferred / known gaps
 
 - Window close (step-up) and pins.
-- WebSocket live updates (polling at ≤ 0.5 Hz is used instead).
+- WebSocket live updates for app snapshots (polling at ≤ 0.5 Hz is used instead). The input module is the first WebSocket.
 - UWP apps under ApplicationFrameHost are listed under the host.
 - A 500 MB download may exceed iOS memory; spec v0.2 considers chunked or streamed alternatives.

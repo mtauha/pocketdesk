@@ -27,7 +27,7 @@ Let the user control anything they explicitly allow on their Windows laptop from
 - **Security.** I unlock the phone app with Face ID; the session lasts while I keep using it; powerful actions and sensitive apps ask for Face ID again.
 
 ### Non-goals (v0.1)
-Window streaming/tap-through · Terminal · Processes · push notifications · trackpad/keyboard · remote unlock of the Windows lock screen · laptop → phone access · Tailscale Funnel / public internet exposure · macOS/Linux · native iOS app · editing the allowlist from the phone · file rename · elevated apps.
+Window streaming/tap-through · Terminal · Processes · push notifications · ~~trackpad/keyboard~~ (added by amendment r4, see `input`) · remote unlock of the Windows lock screen · laptop → phone access · Tailscale Funnel / public internet exposure · macOS/Linux · native iOS app · editing the allowlist from the phone · file rename · elevated apps.
 
 ---
 
@@ -43,6 +43,7 @@ Window streaming/tap-through · Terminal · Processes · push notifications · t
 | `windows` | UIA snapshot of allowed app windows, actions, warm-up/retry, live updates, launch/focus/close, pins | `auth`, `allowlist` |
 | `system` | Lock, sleep, keep-awake, shutdown/restart, clipboard, (wake display) | `auth`, `allowlist` |
 | `files` | Browse, download, upload, delete (to Recycle Bin) within allowed folders | `auth`, `allowlist` |
+| `input` | Phone as trackpad and keyboard: WebSocket → `SendInput` (amendment r4) | `auth`, `allowlist` |
 
 **Build order:** `slice-0` → `agent-host` → `auth`, `allowlist` → `web-shell` → `windows` → `system` → `files`
 
@@ -129,7 +130,7 @@ Deny by default. Edited only in the desktop settings window (in-process bridge).
   - *Unpackaged apps* — identified by **exe path + Authenticode publisher** (unsigned: exe path + SHA-256, re-confirm on change).
   - Optional window-title pattern. Flag **`sensitive`** (step-up to open).
 - **Folder** — absolute path + mode `read` | `read-write`.
-- **Capability** — toggles: lock, sleep, keep-awake, shutdown/restart, clipboard read, clipboard write, (wake display).
+- **Capability** — toggles: lock, sleep, keep-awake, shutdown/restart, clipboard read, clipboard write, remote input (r4), (wake display).
 
 ### `windows`
 - `GET /api/apps` → allowed apps `{ appId, name, icon, sensitive, running, windows: [{ windowId, title, state }] }`
@@ -155,6 +156,23 @@ Deny by default. Edited only in the desktop settings window (in-process bridge).
 - `GET /api/files?root={id}&path=` (list) · `GET /api/files/content` (download, streamed, range support) · `POST /api/files/upload` (step-up, `read-write` roots only, **≤ 500 MB**, Kestrel body limit raised on this endpoint only) · `DELETE` (step-up; **to Recycle Bin only — if the item cannot be recycled, fail; never delete permanently**).
 - **Downloads on the phone never navigate.** In a Home Screen web app, opening a download URL replaces the app with iOS's file preview, and there's no back button (Slice 0 S4 finding). Downloads are fetched in the background and handed to the iOS share sheet (`navigator.share({ files })`: Save to Files, AirDrop, Open in…). Large files may not fit in memory as one blob; the size limit for share-sheet downloads is to be measured, with chunked or streamed alternatives considered for v0.2.
 - Path safety: reject `:` (alternate data streams), reserved device names, `\\?\` and UNC forms; open a handle and validate the **final path** (`GetFinalPathNameByHandle`) is inside the root before any read/write.
+
+### `input` — phone as mouse and keyboard (amendment r4, 2026-11-17)
+Owner's request after v0.1. Effectively full control of the laptop, so it's gated harder than anything else.
+- **Capability** `remote-input` (off by default; off → every input endpoint is 404, checked before Face ID).
+- **Start:** `POST /api/input/start` (step-up — **Face ID every time** input control starts) → a single-use ticket, 30 s, bound to the session. Then `WS /api/input/live`: Origin, Host, owner and session are checked on the upgrade as usual; the first message must be `{"t":"auth","ticket":…}` within 5 s or the socket closes. The ticket never travels in a URL.
+- **One controller at a time.** A new start ends the previous socket.
+- **Messages** (JSON text, phone → laptop; unknown or malformed → ignored and counted, never crash):
+  `move {dx,dy}` relative, clamped ±500 · `button {b: left|right|middle, a: down|up|click}` · `scroll {dx,dy}` wheel units, clamped ±1200 · `text {s}` ≤ 500 UTF-16 units, typed as Unicode (`\n` → Enter, `\t` → Tab) · `key {k, mods?}` with `k` from a fixed list (Enter, Escape, Tab, Backspace, Delete, arrows, Home/End, PageUp/Down, Space, F1–F12, Win, media/volume keys) or one printable character, `mods` ⊂ ctrl/alt/shift/win.
+  Laptop → phone: `ready`, `state {locked, elevated}` on change, `bye {reason}` before closing.
+- **Injection:** Win32 `SendInput`. The phone coalesces moves and scrolls to one message per animation frame. Held buttons and modifiers are always released when the socket ends, whatever the reason.
+- **Ends when:** the phone stops · 5 min with no input · session ends, is revoked or expires · remote access paused · capability turned off · another start. Checked every second; the reason is sent before closing.
+- **Session activity:** input messages are user-initiated, so they renew the session (at most once per 30 s). This is the one exception to "WebSocket traffic never counts".
+- **Windows limits (shown on the phone):** nothing reaches the lock screen or UAC (secure desktop) — by design, the Windows password can't be typed from the phone. Elevated windows ignore input from the non-elevated agent (UIPI); the phone shows "An admin window is in front" while one has focus. While the laptop is locked, input is dropped and the phone says so.
+- **Audit:** `input.start` and `input.stop` (with reason and duration) only. **Keystrokes, text and pointer data are never logged.**
+- **On the laptop:** a tray notification when control starts, the tray tooltip says "phone is controlling" while active, and a tray item *Stop phone control*.
+- **Phone UX:** System → *Mouse & keyboard* opens a full-screen trackpad. One finger moves (with acceleration), tap = left click, two-finger tap = right click, two-finger drag = scroll, tap-then-hold = drag. Left/right buttons under the pad. *Keyboard* button focuses a hidden text field: iOS autocorrect, dictation and composition are handled by diffing the field, not by key events. A key row: Esc, Tab, one-shot Ctrl/Alt/Shift/Win, arrows, Del. The phone screen stays on (Wake Lock) while active.
+- **Out of scope:** screen preview/streaming (v0.2 window streaming), absolute pointing, multi-monitor awareness, typing on the lock screen.
 
 ---
 

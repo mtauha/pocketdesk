@@ -185,6 +185,28 @@ describe('Phone shell', () => {
 describe('System screen', () => {
   const system = (capabilities: Record<string, boolean>, keepAwake = true) => () => json({ locked: false, keepAwake, capabilities })
 
+  it('offers mouse & keyboard only when allowed, full screen behind Face ID', async () => {
+    stubApi({ '/api/auth/session': signedIn, '/api/system': system({ 'remote-input': true }) })
+    history.replaceState(null, '', '/system')
+    renderApp()
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Mouse & keyboard/ }))
+
+    expect(await screen.findByRole('button', { name: 'Start with Face ID' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Trackpad')).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Sections' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Left click' })).toBeDisabled()
+  })
+
+  it('hides mouse & keyboard when not allowed', async () => {
+    stubApi({ '/api/auth/session': signedIn, '/api/system': system({ lock: true }) })
+    history.replaceState(null, '', '/system')
+    renderApp()
+
+    await screen.findByRole('button', { name: /^Lock/ })
+    expect(screen.queryByRole('button', { name: /Mouse & keyboard/ })).not.toBeInTheDocument()
+  })
+
   it('shows only the allowed actions', async () => {
     stubApi({ '/api/auth/session': signedIn, '/api/system': system({ lock: true }) })
     history.replaceState(null, '', '/system')

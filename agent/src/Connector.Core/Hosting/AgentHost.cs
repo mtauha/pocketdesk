@@ -4,6 +4,7 @@ using Connector.Core.Audit;
 using Connector.Core.Auth;
 using Microsoft.AspNetCore.Routing;
 using Connector.Core.Files;
+using Connector.Core.Input;
 using Connector.Core.Locking;
 using Connector.Core.Machine;
 using Connector.Core.Phone;
@@ -83,6 +84,13 @@ public static class AgentHost
             builder.Services.AddSingleton<ISystemActions, Win32SystemActions>();
         }
 
+        builder.Services.AddSingleton<InputSessions>();
+        builder.Services.AddSingleton<InputConnection>();
+        if (!builder.Services.Any(s => s.ServiceType == typeof(IInputInjector)))
+        {
+            builder.Services.AddSingleton<IInputInjector, Win32InputInjector>();
+        }
+
         configureBuilder?.Invoke(builder);
 
         var app = builder.Build();
@@ -106,6 +114,7 @@ public static class AgentHost
         api.MapWindows();
         api.MapSystem();
         api.MapFiles();
+        api.MapInput();
         configureApi?.Invoke(api);
 
         // Unknown API paths are real 404s, never the app shell.
