@@ -90,6 +90,8 @@ npm --prefix web run build                           # → agent wwwroot
 1. Deploy: stop `Connector.exe`, then `dotnet build agent/Connector.slnx`.
 2. Start `agent/src/Connector.Agent/bin/Debug/net10.0-windows10.0.19041.0/Connector.exe`. Serve stays configured. `tailscale serve status` should show the proxy.
 3. The phone picks up web changes on its next open (service worker skipWaiting + update on visibility).
+4. **Gotcha:** the agent serves the web app from `bin\Debug\…\wwwroot`, which `dotnet build` copies from `agent/src/Connector.Agent/wwwroot`. After a web-only `npm run build`, either run `dotnet build` again or copy `agent/src/Connector.Agent/wwwroot/.` into the bin `wwwroot` (no restart needed). Otherwise the phone keeps the old build.
+5. Open question (2026-11-17): after the 21:47 restart, `requests.csv` got no new lines, even for a local `curl /api/status`. Check this before re-measuring acceptance criterion 7.
 
 `CONNECTOR_DEV=1` allows a loopback preview (never via Serve).
 
