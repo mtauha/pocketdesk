@@ -34,7 +34,7 @@ public sealed class SessionMiddleware(RequestDelegate next, SessionStore session
             // Sessions end silently on the laptop; record the end the first time the phone comes back after it.
             if (sessions.EndIfExpired(token) is var (ended, reason))
             {
-                audit.Write("auth.session-end", $"{reason}; ended {ended.ExpiresAt:yyyy-MM-dd HH:mm:ss}Z", "ok", ended.Id);
+                SessionExpirySweeper.Record(audit, ended, reason);
             }
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
             await context.Response.WriteAsJsonAsync(new { error = "signin-required" });

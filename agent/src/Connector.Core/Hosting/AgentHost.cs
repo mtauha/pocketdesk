@@ -55,6 +55,8 @@ public static class AgentHost
         builder.Services.AddSingleton<ChallengeCache>();
         builder.Services.AddSingleton<PairingService>();
         builder.Services.AddSingleton<StepUpGrants>();
+        builder.Services.AddSingleton<SessionExpirySweeper>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<SessionExpirySweeper>());
         builder.Services.AddSingleton<AllowlistStore>();
         builder.Services.AddSingleton<AppIdentityResolver>();
         builder.Services.AddSingleton<RunningApps>();

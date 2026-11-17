@@ -80,6 +80,25 @@ public class AcceptanceTests
     }
 
     [Fact]
+    public async Task Session_ends_are_audited_even_if_the_phone_only_checks_its_session()
+    {
+        var time = new ManualTimeProvider(new DateTimeOffset(2026, 11, 17, 9, 0, 0, TimeSpan.Zero));
+        await using var agent = await TestAgent.StartAsync(time: time);
+        var session = agent.SignInDirect();
+        var sweeper = agent.Service<Connector.Core.Auth.SessionExpirySweeper>();
+
+        time.Advance(TimeSpan.FromMinutes(9));
+        Assert.Equal(0, sweeper.Sweep());
+        time.Advance(TimeSpan.FromMinutes(1));
+        using var check = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/auth/session", origin: null, session: session));
+        Assert.Equal(1, sweeper.Sweep());
+        Assert.Equal(0, sweeper.Sweep());
+
+        Assert.Contains("\"signedIn\":false", await check.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Single(agent.Service<AuditLog>().Recent(20), e => e.Action == "auth.session-end" && e.Target == "idle 10 min; ended 2026-11-17 09:10:00Z");
+    }
+
+    [Fact]
     public async Task The_12_hour_cap_is_named_as_the_reason()
     {
         var time = new ManualTimeProvider(new DateTimeOffset(2026, 11, 17, 9, 0, 0, TimeSpan.Zero));

@@ -76,9 +76,34 @@ public sealed class SessionStore(Database database, TimeProvider time)
         }
         if (time.GetUtcNow() < session.ExpiresAt) return null;
         if (Exec("UPDATE sessions SET revoked = 1 WHERE id = $id AND revoked = 0;", ("$id", session.Id)) == 0) return null;
-        var reason = session.ExpiresAt == session.Created + AbsoluteLifetime ? "12 h limit" : "idle 10 min";
-        return (session, reason);
+        return (session, ReasonFor(session));
     }
+
+    /// <summary>Ends every session that has lapsed but was never ended; each is returned (and so audited) once.</summary>
+    public IReadOnlyList<(Session Session, string Reason)> EndAllExpired()
+    {
+        var lapsed = new List<Session>();
+        using (var c = database.Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT id, credential_id, created, last_activity FROM sessions WHERE revoked = 0;";
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                var session = new Session(r.GetString(0), r.GetString(1),
+                    DateTimeOffset.Parse(r.GetString(2), CultureInfo.InvariantCulture),
+                    DateTimeOffset.Parse(r.GetString(3), CultureInfo.InvariantCulture));
+                if (time.GetUtcNow() >= session.ExpiresAt) lapsed.Add(session);
+            }
+        }
+        return lapsed
+            .Where(s => Exec("UPDATE sessions SET revoked = 1 WHERE id = $id AND revoked = 0;", ("$id", s.Id)) == 1)
+            .Select(s => (s, ReasonFor(s)))
+            .ToList();
+    }
+
+    private static string ReasonFor(Session session) =>
+        session.ExpiresAt == session.Created + AbsoluteLifetime ? "12 h limit" : "idle 10 min";
 
     /// <summary>Records user activity; the idle window restarts. Has no effect past the absolute cap.</summary>
     public Session Touch(Session session)
