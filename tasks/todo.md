@@ -81,7 +81,8 @@
 - [x] Fixed: step-up approvals never matched on endpoints that also bind a JSON body (binding consumed it before hashing). Step-up endpoints now buffer their body before binding.
 - [x] Phone: roots → folders (`/files/{root}/{path…}`), file sheet with background download + progress → iOS share sheet (one more tap if the gesture expired), upload with progress, Recycle Bin confirm
 - Deviations: delete is `POST /files/delete` with a JSON body and upload is start + PUT, so Face ID binds to the exact target without hashing 500 MB.
-- 239 agent + 38 web tests. Not yet tried on the iPhone; 500 MB round trip is M10 criterion 8.
+- Verified on the iPhone by the user (2026-11-17): download via share sheet, upload, Recycle Bin, sideways-scrolling long names. Fixed after first try: folder access was sent as a number, so every folder looked read only on the phone.
+- 240 agent + 38 web tests. 500 MB round trip is M10 criterion 8.
 
 ## M10 acceptance — next
 
