@@ -20,33 +20,43 @@ public static class PhoneEndpoints
 {
     public static RouteGroupBuilder MapPhone(this RouteGroupBuilder api)
     {
-        api.MapGet("/apps", (AllowlistStore allowlist, RunningApps runningApps) =>
-        {
-            var running = runningApps.List();
-            return allowlist.Apps().Select(app =>
-            {
-                var windows = running.Where(r => AppMatcher.Matches(app.Identity, r.Identity))
-                    .SelectMany(r => r.Windows).Select(w => new PhoneWindow(w.Handle.ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture), w.Title)).ToList();
-                return new PhoneApp(app.Id, app.Name, app.Sensitive, windows.Count > 0, windows);
-            }).ToList();
-        });
+        api.MapGet("/apps", (AllowlistStore allowlist, RunningApps running) => PhoneViews.Apps(allowlist, running));
 
-        api.MapGet("/apps/{id}", (string id, AllowlistStore allowlist, RunningApps runningApps) =>
-        {
-            if (allowlist.App(id) is not { } app) return Results.NotFound();
-            var windows = runningApps.List().Where(r => AppMatcher.Matches(app.Identity, r.Identity))
-                .SelectMany(r => r.Windows).Select(w => new PhoneWindow(w.Handle.ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture), w.Title)).ToList();
-            return Results.Json(new PhoneApp(app.Id, app.Name, app.Sensitive, windows.Count > 0, windows));
-        });
+        api.MapGet("/apps/{id}", (string id, AllowlistStore allowlist, RunningApps running) =>
+            PhoneViews.App(id, allowlist, running) is { } app ? Results.Json(app) : Results.NotFound());
 
-        api.MapGet("/folders", (AllowlistStore allowlist) =>
-            allowlist.Folders().Select(f => new PhoneFolder(f.Id, DisplayName(f.Path), f.Path, f.Mode, Directory.Exists(f.Path))).ToList());
+        api.MapGet("/folders", (AllowlistStore allowlist) => PhoneViews.Folders(allowlist));
 
-        api.MapGet("/system", (AllowlistStore allowlist, LockMonitor locks, KeepAwake keepAwake) =>
-            new PhoneSystem(locks.IsLocked, keepAwake.IsActive,
-                allowlist.Capabilities().Where(kv => kv.Value).ToDictionary(kv => CapabilityNames.Wire(kv.Key), kv => kv.Value)));
+        api.MapGet("/system", (AllowlistStore allowlist, LockMonitor locks, KeepAwake keepAwake) => PhoneViews.System(allowlist, locks, keepAwake));
 
         return api;
+    }
+}
+
+/// <summary>The phone's lists, built one way for both the REST endpoints and the sync socket.</summary>
+public static class PhoneViews
+{
+    public static List<PhoneApp> Apps(AllowlistStore allowlist, RunningApps runningApps)
+    {
+        var running = runningApps.List();
+        return allowlist.Apps().Select(app => ToPhone(app, running)).ToList();
+    }
+
+    public static PhoneApp? App(string id, AllowlistStore allowlist, RunningApps runningApps) =>
+        allowlist.App(id) is { } app ? ToPhone(app, runningApps.List()) : null;
+
+    public static List<PhoneFolder> Folders(AllowlistStore allowlist) =>
+        allowlist.Folders().Select(f => new PhoneFolder(f.Id, DisplayName(f.Path), f.Path, f.Mode, Directory.Exists(f.Path))).ToList();
+
+    public static PhoneSystem System(AllowlistStore allowlist, LockMonitor locks, KeepAwake keepAwake) =>
+        new(locks.IsLocked, keepAwake.IsActive,
+            allowlist.Capabilities().Where(kv => kv.Value).ToDictionary(kv => CapabilityNames.Wire(kv.Key), kv => kv.Value));
+
+    private static PhoneApp ToPhone(AllowedApp app, IReadOnlyList<RunningApp> running)
+    {
+        var windows = running.Where(r => AppMatcher.Matches(app.Identity, r.Identity))
+            .SelectMany(r => r.Windows).Select(w => new PhoneWindow(w.Handle.ToInt64().ToString(global::System.Globalization.CultureInfo.InvariantCulture), w.Title)).ToList();
+        return new PhoneApp(app.Id, app.Name, app.Sensitive, windows.Count > 0, windows);
     }
 
     private static string DisplayName(string path)

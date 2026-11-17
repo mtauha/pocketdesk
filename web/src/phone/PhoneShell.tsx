@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useLiveUpdates } from '../lib/api/live'
+import { useLiveSync } from '../lib/api/sync'
 import { navigate, usePath } from '../lib/router'
 import { AppDetailScreen } from './AppScreen'
 import { AppsScreen, FilesScreen } from './screens'
@@ -52,7 +52,7 @@ function tabFor(path: string): Tab {
 /** Signed-in phone UI: Apps · Files · System (SPEC › UX Principles). */
 export function PhoneShell({ onLock }: { onLock: () => void }) {
   const path = usePath()
-  useLiveUpdates() // settings changes on the laptop show up here at once
+  useLiveSync() // the laptop pushes every change; screens show its latest state
   const tab = tabFor(path)
   const appMatch = /^\/apps\/([^/]+)$/.exec(path)
   const folderMatch = /^\/files\/([^/]+)((?:\/[^/]+)*)\/?$/.exec(path)

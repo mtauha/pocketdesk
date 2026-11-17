@@ -84,6 +84,7 @@ public static class AgentHost
             builder.Services.AddSingleton<ISystemActions, Win32SystemActions>();
         }
 
+        builder.Services.AddSingleton<Connector.Core.Phone.PhoneSync>();
         builder.Services.AddSingleton<InputSessions>();
         builder.Services.AddSingleton<InputConnection>();
         if (!builder.Services.Any(s => s.ServiceType == typeof(IInputInjector)))
@@ -111,7 +112,7 @@ public static class AgentHost
         api.MapStatus();
         api.MapAuth();
         api.MapPhone();
-        api.MapLiveEvents();
+        api.MapPhoneSync();
         api.MapWindows();
         api.MapSystem();
         api.MapFiles();
