@@ -54,11 +54,13 @@ export function PullToRefresh({ onRefresh = refreshApp }: { onRefresh?: () => Pr
       busy.current = true
       setRefreshing(true)
       setPull(PULL_THRESHOLD)
-      void onRefresh().catch(() => {
+      // A reload replaces the page. If we're still here afterwards (it failed or was ignored), put the spinner away.
+      const done = () => {
         busy.current = false
         setRefreshing(false)
         reset()
-      })
+      }
+      void onRefresh().then(done, done)
     }
     addEventListener('touchstart', onStart, { passive: true })
     addEventListener('touchmove', onMove, { passive: true })

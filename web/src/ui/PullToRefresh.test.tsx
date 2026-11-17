@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { PullToRefresh } from './PullToRefresh'
 
@@ -22,6 +22,20 @@ describe('pull to refresh', () => {
 
     expect(onRefresh).toHaveBeenCalledOnce()
     expect(screen.getByRole('status', { name: 'Reloading' })).toBeInTheDocument()
+  })
+
+  it('puts the spinner away if the page is still here after refreshing', async () => {
+    let finish!: () => void
+    const onRefresh = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)))
+    render(<PullToRefresh onRefresh={onRefresh} />)
+
+    touch('touchstart', 100, 10)
+    touch('touchmove', 100, 200)
+    touch('touchend', 100, 200)
+    expect(screen.getByRole('status', { name: 'Reloading' })).toBeInTheDocument()
+    act(() => finish())
+
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument())
   })
 
   it('a short pull springs back without reloading', () => {
