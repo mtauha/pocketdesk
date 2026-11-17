@@ -29,7 +29,7 @@
     { "src": "100.64.0.30", "accept": ["100.64.0.10:443"], "deny": ["100.64.0.10:22", "100.64.0.10:3389", "100.64.0.10:47821"] },
     // Laptop → phone: never.
     { "src": "100.64.0.10", "deny": ["100.64.0.30:443", "100.64.0.30:80", "100.64.0.30:62078"] },
-    // Any other tailnet device → laptop: never (other-device today).
-    { "src": "tag:server", "deny": ["100.64.0.10:443", "100.64.0.10:22", "100.64.0.10:47821"] },
+    // Any other tailnet device → laptop: never (other-device today, by IP so no tag needs to exist in the policy).
+    { "src": "100.64.0.50", "deny": ["100.64.0.10:443", "100.64.0.10:22", "100.64.0.10:47821"] },
   ],
 }
