@@ -4,12 +4,12 @@ SPEC › Success Criteria. "Auto" = covered by automated tests (run `dotnet test
 
 | # | Criterion | How it's checked | Status |
 |---|-----------|------------------|--------|
-| 1 | Workfolio *Clock out* from the phone on mobile data | You — step A | ☐ |
-| 2 | Claude Desktop: Face ID → type → *Send* in a throwaway chat | You — step B | ☐ |
+| 1 | Workfolio *Clock out* from the phone on mobile data | You — step A | ✅ 2026-11-17 (audit: Workfolio toggle *Resume work*, ok) |
+| 2 | Claude Desktop: Face ID → type → *Send* in a throwaway chat | You — step B | ✅ 2026-11-17 (audit: *Prompt* set, *Send* pressed) |
 | 3 | 1 and 2 again after ≥ 60 min locked, display on | You — step C | ☐ |
 | 4 | Non-allowed app / folder / capability not visible, not callable (404) | Auto — `AcceptanceTests` (17 endpoints + empty lists), plus per-module tests | ✅ |
-| 5 | Policy tests: phone → laptop:443 only; laptop → phone denied; other devices → laptop denied | You — step D (Tailscale runs the tests when you save) | ☐ |
-| 6 | Session ends 10 min after last tap (12 h cap); Face ID for upload, delete, shutdown/restart, clipboard read, sensitive apps | Auto — session + step-up tests; session ends now audited (`auth.session-end`). You — step E for the real 10 min | ☐ |
+| 5 | Policy tests: phone → laptop:443 only; laptop → phone denied; other devices → laptop denied | You — step D (Tailscale runs the tests when you save) | ✅ 2026-11-17, policy saved, all tests passed |
+| 6 | Session ends 10 min after last tap (12 h cap); Face ID for upload, delete, shutdown/restart, clipboard read, sensitive apps | Auto — session + step-up tests; session ends now audited (`auth.session-end`). You — step E for the real 10 min | ✅ ended after 10 min. The end wasn't audited; fixed with a 30 s sweep (b84ddae) — confirm in Activity next time |
 | 7 | Mobile data, 20 trials: snapshot p90 < 1.5 s, action p90 < 2 s | You use it (steps A–C), then `tools/acceptance-report.ps1` | ☐ |
 | 8 | 500 MB down + up inside the Home Screen app, SHA-256 match | You — step F with `tools/big-file-check.ps1` | ☐ |
 | 9 | All tests green; audit has every action, download, clipboard read and auth event from 1–8 | Auto (261 agent + 38 web) + a look at Settings → Activity after A–F | ☐ |
