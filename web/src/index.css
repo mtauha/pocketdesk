@@ -137,6 +137,15 @@ body {
   .sheet, .sheet-backdrop { animation: none; }
 }
 
+/* Pull to refresh: the spinner turns while the app reloads. */
+@keyframes ptr-spin {
+  to { rotate: 360deg; }
+}
+.ptr-spin { animation: ptr-spin 700ms linear infinite; transform-origin: center; }
+@media (prefers-reduced-motion: reduce) {
+  .ptr-spin { animation-duration: 2s; }
+}
+
 /* Sideways-scrolling text (long file names) without a visible scrollbar. */
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }

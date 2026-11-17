@@ -8,9 +8,20 @@ import { navigate, usePath } from './lib/router'
 import { PairScreen } from './screens/PairScreen'
 import { SignInScreen } from './screens/SignInScreen'
 import { PhoneShell } from './phone/PhoneShell'
+import { PullToRefresh } from './ui/PullToRefresh'
 
 export default function App() {
-  return isDesktop() ? <DesktopApp /> : <PhoneApp />
+  return isDesktop() ? <DesktopApp /> : (
+    <>
+      <PhoneApp />
+      <PhoneRefresh />
+    </>
+  )
+}
+
+/** Pull down to reload, everywhere on the phone except the trackpad, where pulling down moves the mouse. */
+function PhoneRefresh() {
+  return usePath() === '/system/input' ? null : <PullToRefresh />
 }
 
 function PhoneApp() {

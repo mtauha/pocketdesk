@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import App from './App.tsx'
+import { rememberRegistration } from './lib/app-update'
 import { isDesktop } from './lib/bridge'
 import './index.css'
 
@@ -14,6 +15,7 @@ if (!isDesktop()) {
     immediate: true,
     onRegisteredSW(_url, registration) {
       if (!registration) return
+      rememberRegistration(registration)
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') void registration.update()
       })
