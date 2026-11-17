@@ -126,6 +126,18 @@ public class FileEndpointTests
     }
 
     [Fact]
+    public async Task Folder_access_is_sent_as_the_strings_the_phone_compares()
+    {
+        await using var f = await StartAsync();
+
+        using var roots = await f.Get("/api/folders");
+        using var listing = await f.Get($"/api/files?root={f.Root.Id}");
+
+        Assert.Contains("\"mode\":\"read-write\"", await Text(roots));
+        Assert.Contains("\"mode\":\"read-write\"", await Text(listing));
+    }
+
+    [Fact]
     public async Task Unknown_root_and_escapes_are_404()
     {
         await using var f = await StartAsync();

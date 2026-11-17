@@ -6,7 +6,7 @@ import { navigate } from '../lib/router'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
 import { ScreenHeader } from './ScreenHeader'
-import { Group, Row } from './screens'
+import { Group } from './screens'
 
 type Notice = { tone: 'ok' | 'warn'; text: string } | null
 type Transfer = { label: string; fraction: number } | null
@@ -99,21 +99,11 @@ export function FolderScreen({ root, path }: { root: string; path: string }) {
         {listing.isError && <p className="px-4 py-6 text-center text-danger">{listing.error instanceof ApiError && listing.error.status === 404 ? 'This folder isn’t available.' : 'Couldn’t reach your laptop.'}</p>}
         {listing.data?.entries.length === 0 && <p className="px-4 py-6 text-center text-muted">This folder is empty.</p>}
         {listing.data?.entries.map((entry) => (
-          <Row
+          <EntryRow
             key={entry.name}
-            chevron={entry.kind === 'folder'}
-            onClick={() => (entry.kind === 'folder' ? navigate(folderUrl(root, joinPath(path, entry.name))) : setSelected(entry))}
-          >
-            <div className="flex items-center gap-3">
-              {entry.kind === 'folder' ? <FolderIcon /> : <FileIcon />}
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[17px]">{entry.name}</p>
-                <p className="truncate text-sm text-muted">
-                  {[entry.kind === 'file' ? formatSize(entry.size) : null, new Date(entry.modified).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })].filter(Boolean).join(' · ')}
-                </p>
-              </div>
-            </div>
-          </Row>
+            entry={entry}
+            onOpen={() => (entry.kind === 'folder' ? navigate(folderUrl(root, joinPath(path, entry.name))) : setSelected(entry))}
+          />
         ))}
       </Group>
 
@@ -128,6 +118,37 @@ export function FolderScreen({ root, path }: { root: string; path: string }) {
         />
       )}
     </>
+  )
+}
+
+/**
+ * A folder or file. Long names (resumes named "Name – Role – Company…") scroll sideways instead of being cut off.
+ * It's a div with role="button", not a <button>: iOS won't scroll content inside a real button, and a sideways
+ * swipe never counts as a tap.
+ */
+function EntryRow({ entry, onOpen }: { entry: FileEntry; onOpen: () => void }) {
+  const meta = [entry.kind === 'file' ? formatSize(entry.size) : null, new Date(entry.modified).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })]
+    .filter(Boolean).join(' · ')
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={`${entry.name}, ${entry.kind === 'folder' ? 'folder' : 'file'}, ${meta}`}
+      onClick={onOpen}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen() } }}
+      className="flex min-h-14 w-full cursor-pointer items-center gap-3 border-b border-muted/15 px-4 py-2.5 text-left transition-colors last:border-b-0 hover:bg-muted/10 active:bg-muted/20"
+    >
+      {entry.kind === 'folder' ? <FolderIcon /> : <FileIcon />}
+      <div className="min-w-0 flex-1">
+        <p className="no-scrollbar overflow-x-auto overscroll-x-contain text-[17px] whitespace-nowrap">{entry.name}</p>
+        <p className="truncate text-sm text-muted">{meta}</p>
+      </div>
+      {entry.kind === 'folder' && (
+        <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-muted/70" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
+          <path d="M9 5l7 7-7 7" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+    </div>
   )
 }
 
@@ -201,7 +222,7 @@ function FileSheet({ entry, writable, root, path, onClose, onRecycled }: {
       <div className="mb-5 flex items-center gap-3">
         <FileIcon />
         <div className="min-w-0">
-          <h2 id="file-title" className="truncate text-lg font-semibold">{entry.name}</h2>
+          <h2 id="file-title" className="text-lg font-semibold [overflow-wrap:anywhere]">{entry.name}</h2>
           <p id="file-meta" className="text-sm text-muted">
             {step.kind === 'confirm-recycle'
               ? 'Move this file to the laptop’s Recycle Bin? You can restore it there.'

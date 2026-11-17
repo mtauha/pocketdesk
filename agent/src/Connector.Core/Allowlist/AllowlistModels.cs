@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 namespace Connector.Core.Allowlist;
 
 public enum AppKind { Packaged, Unpackaged }
@@ -24,7 +25,13 @@ public sealed record AllowedApp(
     bool Sensitive,
     DateTimeOffset Created);
 
-public enum FolderMode { Read, ReadWrite }
+/// <summary>Always "read" / "read-write" on the wire — the phone and settings page compare these strings.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<FolderMode>))]
+public enum FolderMode
+{
+    [JsonStringEnumMemberName("read")] Read,
+    [JsonStringEnumMemberName("read-write")] ReadWrite,
+}
 
 public sealed record AllowedFolder(string Id, string Path, FolderMode Mode, DateTimeOffset Created);
 
