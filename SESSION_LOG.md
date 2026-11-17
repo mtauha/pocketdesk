@@ -70,6 +70,7 @@ SPEC amendment r4 adds module `input`; details in SPEC › `input` and `tasks/to
   - `Power/`: `KeepAwake` policy over `IPowerRequest`.
   - `Files/`: `PathGuard` lexical + final-path checks; `IRecycleBin`, which never nukes.
   - `Auth/`: includes `SessionExpirySweeper`, every 30 s.
+  - `Storage/DataLocation`: startup refusal on redirected data folder + `PRAGMA quick_check` (damaged → offer fresh start, files renamed `connector.db.damaged-…`, never deleted).
   - `Input/`: `InputController` (message → events), `IInputInjector` (`SendInput`), `InputSessions` (tickets, one lease), `InputConnection` (WebSocket loop).
   - Others: `Allowlist/`, `Settings/` (WebView2 JSON-RPC bridge, no admin HTTP), `Phone/`, `Status/`.
 - **Capabilities** gate system actions: off returns 404, checked before step-up (`RequireCapability`).
@@ -91,7 +92,8 @@ npm --prefix web run build                           # → agent wwwroot
 2. Start `agent/src/Connector.Agent/bin/Debug/net10.0-windows10.0.19041.0/Connector.exe`. Serve stays configured. `tailscale serve status` should show the proxy.
 3. The phone picks up web changes on its next open (service worker skipWaiting + update on visibility).
 4. **Gotcha:** the agent serves the web app from `bin\Debug\…\wwwroot`, which `dotnet build` copies from `agent/src/Connector.Agent/wwwroot`. After a web-only `npm run build`, either run `dotnet build` again or copy `agent/src/Connector.Agent/wwwroot/.` into the bin `wwwroot` (no restart needed). Otherwise the phone keeps the old build.
-5. Open question (2026-11-17): after the 21:47 restart, `requests.csv` got no new lines, even for a local `curl /api/status`. Check this before re-measuring acceptance criterion 7.
+5. **Never start `Connector.exe` from inside the Claude desktop app** (its terminal, a Run button, or Claude's own tools). Processes started there get MSIX package file redirection: `%LocalAppData%\Connector\connector.db` and new files go to `%LocalAppData%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\Connector`, while the existing `-wal` stays in the real folder. That split corrupted the database view and made passkeys "disappear" after restarts (found 2026-11-17). Since `DataLocation` (startup), Connector refuses to start redirected and explains why. Start it from Explorer, the Start menu, autostart, or a terminal outside Claude.
+6. Claude's own tools in this app are redirected the same way, so **they can't see the real data folder**: `requests.csv`, `connector.db` and the audit log look stale or "malformed" from here. Don't diagnose them from a Claude session. Read them in the settings window (Activity) or from a normal terminal. A stale private copy exists in that Packages folder; deleting it is the owner's call.
 
 `CONNECTOR_DEV=1` allows a loopback preview (never via Serve).
 
