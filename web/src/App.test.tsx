@@ -198,6 +198,19 @@ describe('System screen', () => {
     expect(screen.getByRole('button', { name: 'Left click' })).toBeDisabled()
   })
 
+  it('lets a touch on Start through instead of treating it as a trackpad gesture', async () => {
+    stubApi({ '/api/auth/session': signedIn, '/api/system': system({ 'remote-input': true }) })
+    history.replaceState(null, '', '/system/input')
+    renderApp()
+
+    const start = await screen.findByRole('button', { name: 'Start with Face ID' })
+    const touch = new Event('touchstart', { bubbles: true, cancelable: true })
+    Object.assign(touch, { targetTouches: [] })
+    start.dispatchEvent(touch)
+
+    expect(touch.defaultPrevented).toBe(false) // iOS only turns an un-prevented touch into a click
+  })
+
   it('hides mouse & keyboard when not allowed', async () => {
     stubApi({ '/api/auth/session': signedIn, '/api/system': system({ lock: true }) })
     history.replaceState(null, '', '/system')

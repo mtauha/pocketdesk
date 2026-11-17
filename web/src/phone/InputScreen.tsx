@@ -84,6 +84,11 @@ export function InputScreen() {
   const viewport = useVisualViewport()
   const live = phase === 'live'
   useWakeLock(live)
+  // Read by the native touch listeners, which are attached once.
+  const liveRef = useRef(false)
+  useEffect(() => {
+    liveRef.current = live
+  }, [live])
 
   const setModifiers = (next: Modifier[]) => {
     modsRef.current = next
@@ -143,6 +148,8 @@ export function InputScreen() {
     const g = gestures
     if (!el) return
     const handle = (fn: (e: TouchEvent) => void) => (e: TouchEvent) => {
+      // Until control is on, the pad holds the Start button: preventing the touch would stop iOS turning the tap into a click.
+      if (!liveRef.current) return
       e.preventDefault()
       fn(e)
     }
