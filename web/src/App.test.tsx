@@ -118,7 +118,8 @@ describe('Phone shell', () => {
     history.replaceState(null, '', '/apps/a1')
     renderApp()
 
-    fireEvent.click(await screen.findByRole('button', { name: /Clock out/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Clock out/ })) // the control on the Screen view
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Clock out/ })) // its action
 
     expect(await screen.findByText('Done: Clock out')).toBeInTheDocument()
     const call = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/invoke')) as unknown as [string, RequestInit]
@@ -135,7 +136,8 @@ describe('Phone shell', () => {
     history.replaceState(null, '', '/apps/a1')
     renderApp()
 
-    fireEvent.click(await screen.findByRole('button', { name: /Clock out/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Clock out/ })) // the control on the Screen view
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Clock out/ })) // its action
 
     expect(await screen.findByText(/changed on the laptop/)).toBeInTheDocument()
   })

@@ -15,7 +15,15 @@ public sealed record ControlView(
     bool? Expanded = null,
     bool? Selected = null);
 
-public sealed record WindowSnapshot(string WindowId, string Title, IReadOnlyList<string> Texts, IReadOnlyList<ControlView> Controls)
+/// <summary>
+/// One thing on screen, in reading order: a piece of text, or a control (by <see cref="ControlId"/>, listed in
+/// <see cref="WindowSnapshot.Controls"/>). <see cref="Section"/> is the named containers it sits in (like a control's
+/// ancestor path); X/Y/W/H are its position in the window, in pixels, so the phone can rebuild rows and columns.
+/// </summary>
+public sealed record ScreenItem(string Kind, string Section, int X, int Y, int W, int H, string? Text = null, string? ControlId = null);
+
+public sealed record WindowSnapshot(string WindowId, string Title, IReadOnlyList<string> Texts, IReadOnlyList<ControlView> Controls,
+    IReadOnlyList<ScreenItem>? Layout = null)
 {
     /// <summary>Only a window frame came back (e.g. WebView2 apps without focus, suspended UWP apps).</summary>
     public bool FrameOnly => Controls.Count <= 3 && Texts.Count == 0;

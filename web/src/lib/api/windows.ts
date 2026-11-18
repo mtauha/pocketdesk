@@ -17,11 +17,25 @@ export interface Control {
   selected: boolean | null
 }
 
+/** One thing on screen in reading order, with its region and position in the window (pixels). */
+export interface ScreenItem {
+  kind: 'text' | 'control'
+  section: string
+  x: number
+  y: number
+  w: number
+  h: number
+  text?: string | null
+  controlId?: string | null
+}
+
 export interface Snapshot {
   windowId: string
   title: string
   texts: string[]
   controls: Control[]
+  /** Missing from older agents. */
+  layout?: ScreenItem[] | null
   frameOnly: boolean
 }
 

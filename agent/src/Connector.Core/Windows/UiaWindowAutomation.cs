@@ -126,7 +126,7 @@ public sealed class UiaWindowAutomation : IWindowAutomation, IDisposable
         var cache = new CacheRequest { TreeScope = TreeScope.Subtree, AutomationElementMode = AutomationElementMode.Full };
         foreach (var p in new[]
         {
-            lib.Element.Name, lib.Element.ControlType, lib.Element.IsOffscreen, lib.Element.IsPassword, lib.Element.RuntimeId,
+            lib.Element.Name, lib.Element.ControlType, lib.Element.IsOffscreen, lib.Element.IsPassword, lib.Element.RuntimeId, lib.Element.BoundingRectangle,
             lib.Element.IsEnabled, patterns.InvokePattern.AvailabilityProperty, patterns.TogglePattern.AvailabilityProperty,
             patterns.ValuePattern.AvailabilityProperty, patterns.ExpandCollapsePattern.AvailabilityProperty,
             patterns.SelectionItemPattern.AvailabilityProperty,
@@ -138,17 +138,19 @@ public sealed class UiaWindowAutomation : IWindowAutomation, IDisposable
 
         var nodes = new List<Node>();
         var texts = new List<string>();
+        var layout = new List<ScreenItem>();
         string title;
         using (cache.Activate())
         {
             var root = _automation.FromHandle(window).FindFirst(TreeScope.Element, TrueCondition.Default)
                 ?? throw new ElementNotAvailableException();
             title = root.Properties.Name.ValueOrDefault ?? "";
+            var origin = root.Properties.BoundingRectangle.ValueOrDefault;
             var visited = 0;
-            Walk(root, [], nodes, texts, ref visited);
+            Walk(root, [], new Walker(nodes, texts, layout, origin.X, origin.Y), ref visited);
         }
         var snapshot = new WindowSnapshot(window.ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture), title,
-            texts, nodes.Select(n => n.View).ToList());
+            texts, nodes.Select(n => n.View).ToList(), layout);
         return (snapshot, nodes);
     }
 
@@ -158,8 +160,17 @@ public sealed class UiaWindowAutomation : IWindowAutomation, IDisposable
     private static T? Cached<T>(FrameworkAutomationElementBase element, PropertyId id) =>
         element.TryGetPropertyValue<T>(id, out var value) ? value : default;
 
-    private void Walk(AutomationElement element, List<string> ancestors, List<Node> nodes, List<string> texts, ref int visited)
+    /// <summary>What one walk collects. Positions are made relative to the window's top-left corner.</summary>
+    private sealed record Walker(List<Node> Nodes, List<string> Texts, List<ScreenItem> Layout, int OriginX, int OriginY)
     {
+        public void Place(string kind, IReadOnlyList<string> ancestors, System.Drawing.Rectangle r, string? text = null, string? controlId = null) =>
+            Layout.Add(new ScreenItem(kind, string.Join(" › ", ancestors), r.X - OriginX, r.Y - OriginY, r.Width, r.Height, text, controlId));
+    }
+
+    private void Walk(AutomationElement element, List<string> ancestors, Walker w, ref int visited)
+    {
+        var nodes = w.Nodes;
+        var texts = w.Texts;
         AutomationElement[] children;
         try { children = element.CachedChildren; }
         catch (Exception ex) when (ex is COMException or InvalidOperationException) { return; }
@@ -199,15 +210,17 @@ public sealed class UiaWindowAutomation : IWindowAutomation, IDisposable
                     var id = string.Join('.', p.RuntimeId.ValueOrDefault ?? []);
                     nodes.Add(new Node(child, new ControlView(id, type, name, string.Join(" › ", ancestors), actions, p.IsEnabled.ValueOrDefault,
                         value, toggled, expanded, selected)));
+                    w.Place("control", ancestors, p.BoundingRectangle.ValueOrDefault, controlId: id);
                 }
                 else if (actions.Count == 0 && type == nameof(ControlType.Text) && texts.Count < MaxTexts)
                 {
                     texts.Add(name);
+                    w.Place("text", ancestors, p.BoundingRectangle.ValueOrDefault, text: name);
                 }
             }
 
             var path = name.Length > 0 && type != nameof(ControlType.Text) ? [.. ancestors, $"{type}:{Clip(name, 60)}"] : ancestors;
-            Walk(child, path, nodes, texts, ref visited);
+            Walk(child, path, w, ref visited);
         }
     }
 

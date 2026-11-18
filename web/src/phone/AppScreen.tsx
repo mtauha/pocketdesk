@@ -1,19 +1,22 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { ApiError } from '../lib/api/client'
 import { useApp } from '../lib/api/phone'
 import { focusWindow, launchApp, unlockApp, useAct, useSnapshot, type Control, type ControlAction } from '../lib/api/windows'
 import type { ScheduleAction } from '../lib/api/schedules'
 import { useSystem } from '../lib/api/phone'
 import { Button } from '../ui/Button'
+import { Sheet } from '../ui/Sheet'
 import { Switch } from '../ui/Switch'
 import { ScheduleSheet } from './ScheduleSheet'
 import { scheduleFor } from './schedule-logic'
+import { buildScreen } from './screen-layout'
+import { ScreenView } from './ScreenView'
 import { ScreenHeader } from './ScreenHeader'
 
 type Notice = { tone: 'ok' | 'warn'; text: string } | null
 
-/** One allowed app: its live text and every control on screen (SPEC › windows). */
+/** One allowed app: its window laid out as it reads on screen, or as a list of controls (SPEC › windows). */
 export function AppDetailScreen({ id }: { id: string }) {
   const client = useQueryClient()
   const app = useApp(id)
@@ -24,10 +27,15 @@ export function AppDetailScreen({ id }: { id: string }) {
   const [busy, setBusy] = useState('')
   const [notice, setNotice] = useState<Notice>(null)
   const [filter, setFilter] = useState('')
-  const [showAllText, setShowAllText] = useState(false)
+  const [view, setView] = useState<'screen' | 'list'>('screen')
+  const [opened, setOpened] = useState<string | null>(null)
   const canSchedule = useSystem().data?.capabilities.schedules === true
   const [scheduling, setScheduling] = useState(false)
   const [toSchedule, setToSchedule] = useState<{ label: string; action: ScheduleAction } | null>(null)
+
+  const blocks = useMemo(() => (snapshot.data ? buildScreen(snapshot.data) : []), [snapshot.data])
+  // The sheet follows the live snapshot, so a toggle or value updates while it's open.
+  const openedControl = opened ? snapshot.data?.controls.find((c) => c.controlId === opened) : undefined
 
   const faceIdRequired = snapshot.error instanceof ApiError && snapshot.error.code === 'face-id-required'
   const refreshAll = () => void client.invalidateQueries({ queryKey: ['apps'] })
@@ -96,37 +104,40 @@ export function AppDetailScreen({ id }: { id: string }) {
         </Card>
       )}
 
-      {notice && (
+      {notice && !opened && (
         <p role="status" className={`mb-4 rounded-xl px-4 py-2.5 text-sm ${notice.tone === 'ok' ? 'bg-ok/15 text-ok' : 'bg-danger/15 text-danger'}`}>{notice.text}</p>
       )}
 
       {snapshot.data && !snapshot.data.frameOnly && windowId && (
         <>
-          {snapshot.data.texts.length > 0 && (
-            <Section title="On screen">
-              <div className="px-4 py-3 text-[15px] leading-relaxed">
-                {(showAllText ? snapshot.data.texts : snapshot.data.texts.slice(0, 8)).map((t, i) => (
-                  <p key={`${i}-${t}`} className="[overflow-wrap:anywhere]">{t}</p>
-                ))}
-                {snapshot.data.texts.length > 8 && (
-                  <button type="button" onClick={() => setShowAllText(!showAllText)} className="mt-2 text-sm text-accent">
-                    {showAllText ? 'Show less' : `Show all ${snapshot.data.texts.length}`}
-                  </button>
-                )}
-              </div>
-            </Section>
-          )}
-
           <Section
-            title="Controls"
-            action={canSchedule ? (
+            title={view === 'screen' ? 'On screen' : 'Controls'}
+            action={(
+              <div className="flex items-center gap-1.5">
+                <div role="tablist" aria-label="View" className="flex rounded-full bg-muted/15 p-0.5">
+                  {(['screen', 'list'] as const).map((v) => (
+                    <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)} className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${view === v ? 'bg-card text-ink shadow-sm' : 'text-muted'}`}>
+                      {v === 'screen' ? 'Screen' : 'List'}
+                    </button>
+                  ))}
+                </div>
+                {canSchedule && (
               <button type="button" aria-pressed={scheduling} onClick={() => setScheduling(!scheduling)} className={`rounded-full px-3 py-1 text-xs font-semibold ${scheduling ? 'bg-accent text-white' : 'bg-accent/15 text-accent'}`}>
                 {scheduling ? 'Done' : 'Schedule'}
               </button>
-            ) : undefined}
+                )}
+              </div>
+            )}
           >
             {scheduling && <p className="border-b border-muted/15 px-4 py-2.5 text-sm text-muted">Tap the control you want to schedule.</p>}
-            {snapshot.data.controls.length > 12 && (
+            {view === 'screen' && (
+              <ScreenView
+                blocks={blocks}
+                picking={scheduling}
+                onControl={(c) => (scheduling ? setToSchedule(scheduleFor(c, id, app.data?.name ?? 'the app')) : setOpened(c.controlId))}
+              />
+            )}
+            {view === 'list' && snapshot.data.controls.length > 12 && (
               <div className="border-b border-muted/15 px-4 py-2">
                 <input
                   type="search"
@@ -138,7 +149,7 @@ export function AppDetailScreen({ id }: { id: string }) {
                 />
               </div>
             )}
-            {snapshot.data.controls
+            {view === 'list' && snapshot.data.controls
               .filter((c) => !filter || c.name.toLowerCase().includes(filter.toLowerCase()))
               .map((c) => (
                 scheduling ? (
@@ -164,9 +175,36 @@ export function AppDetailScreen({ id }: { id: string }) {
                   onDone={(n) => { setBusy(''); setNotice(n) }}
                 />
               ))}
-            {snapshot.data.controls.length === 0 && <p className="px-4 py-4 text-muted">No controls on screen.</p>}
+            {view === 'list' && snapshot.data.controls.length === 0 && <p className="px-4 py-4 text-muted">No controls on screen.</p>}
           </Section>
         </>
+      )}
+
+      {opened && windowId && (
+        <Sheet labelledBy="control-title" onDismiss={() => setOpened(null)}>
+          <h2 id="control-title" className="mb-3 text-center text-lg font-semibold [overflow-wrap:anywhere]">{openedControl?.name ?? 'Control'}</h2>
+          {openedControl ? (
+            <div className="overflow-hidden rounded-2xl bg-surface">
+              <ControlRow
+                control={openedControl}
+                appId={id}
+                windowId={windowId}
+                busy={busy === openedControl.controlId}
+                onStart={() => { setBusy(openedControl.controlId); setNotice(null) }}
+                onDone={(n) => { setBusy(''); setNotice(n); if (n?.tone === 'ok' && !openedControl.actions.includes('set-value') && !openedControl.actions.includes('toggle')) setOpened(null) }}
+              />
+            </div>
+          ) : (
+            <p className="py-4 text-center text-muted">It’s no longer on screen.</p>
+          )}
+          {notice && <p role="status" className={`mt-3 text-center text-sm ${notice.tone === 'ok' ? 'text-ok' : 'text-danger'}`}>{notice.text}</p>}
+          <div className="mt-3 space-y-2.5">
+            {canSchedule && openedControl && (
+              <Button variant="secondary" onClick={() => { setToSchedule(scheduleFor(openedControl, id, app.data?.name ?? 'the app')); setOpened(null) }}>Schedule…</Button>
+            )}
+            <Button variant="secondary" className="border-transparent" onClick={() => setOpened(null)}>Close</Button>
+          </div>
+        </Sheet>
       )}
 
       {toSchedule && (
