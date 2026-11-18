@@ -129,7 +129,7 @@ internal sealed class TrayContext : ApplicationContext
             services.GetRequiredService<AllowlistStore>(), services.GetRequiredService<RunningApps>(),
             services.GetRequiredService<TrustSettings>(), services.GetRequiredService<PasskeyStore>(),
             services.GetRequiredService<SessionStore>(), _remote, _audit, _options, dialogs,
-            services.GetRequiredService<Connector.Core.Push.PushStore>());
+            services.GetRequiredService<Connector.Core.Push.PushStore>(), services.GetRequiredService<Connector.Core.Schedules.WorkflowExport>());
         _settingsForm = new SettingsForm(api.CreateBridge(), _options.WebRootPath, _options.DataDirectory);
         _settingsForm.FormClosed += (_, _) => _settingsForm = null;
         _settingsForm.Show();

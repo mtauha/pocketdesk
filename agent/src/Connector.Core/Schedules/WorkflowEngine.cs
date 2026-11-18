@@ -136,7 +136,7 @@ public sealed class WorkflowEngine(
                 if (run.WaitingFor is { } w)
                 {
                     if (Answer(run, w.When!, now) is not { } holds) return;
-                    if (holds) { run.WaitingFor = null; run.WaitUntil = null; }
+                    if (holds) { run.WaitingFor = null; run.WaitUntil = null; run.LastOk = true; }
                     else if (now >= until)
                     {
                         run.WaitingFor = null;
@@ -203,6 +203,7 @@ public sealed class WorkflowEngine(
                 if (run.Frames.Count(f => f.SavedWorkflow) >= WorkflowRules.MaxRunDepth) return Failed(run, step, "fail: workflows nested too deep");
                 if (library.Find(step.WorkflowId!) is not { } saved) return Failed(run, step, "fail: that saved workflow was deleted");
                 if (!WorkflowRules.Allowed(saved.Steps, allowlist, library.Find)) return Failed(run, step, "skipped: no longer allowed");
+                run.LastOk = true;
                 run.Frames.Push(new Frame(saved.Steps, savedWorkflow: true));
                 return true;
             case "later":

@@ -28,7 +28,8 @@ public sealed class SettingsApi(
     AuditLog audit,
     AgentOptions options,
     IHostDialogs dialogs,
-    Push.PushStore? push = null)
+    Push.PushStore? push = null,
+    Schedules.WorkflowExport? export = null)
 {
     // Identities from the last running-apps listing, keyed by an opaque token. The page can only add apps the agent
     // itself discovered — it never supplies an identity.
@@ -99,6 +100,16 @@ public sealed class SettingsApi(
             allowlist.RemoveFolder(folder.Id);
             Audit("folders.remove", folder.Path);
             return true;
+        });
+
+        // Read-only context for writing workflow JSON elsewhere (e.g. a Claude project). Reads windows, so off the UI thread.
+        bridge.Register("workflows.export", async p =>
+        {
+            if (export is null) throw new BridgeException("unavailable", "Export isn't available.");
+            var includeText = OptionalBool(p, "includeTypedText") ?? false;
+            var json = await Task.Run(() => export.Build(includeText)).ConfigureAwait(true);
+            Audit("workflows.export", includeText ? "with typed text" : "typed text hidden");
+            return json;
         });
 
         bridge.Register("capabilities.list", _ => allowlist.Capabilities().ToDictionary(kv => CapabilityNames.Wire(kv.Key), kv => kv.Value));

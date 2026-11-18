@@ -51,6 +51,9 @@ public static class InputKeys
         ["win"] = Win,
     };
 
+    /// <summary>Every key name the phone (and a workflow) may use.</summary>
+    public static IEnumerable<string> NamedKeys => Named.Keys;
+
     public static bool TryNamed(string name, out ushort vk) => Named.TryGetValue(name, out vk);
 
     public static bool TryModifier(string name, out ushort vk) => Modifiers.TryGetValue(name, out vk);

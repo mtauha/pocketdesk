@@ -5,13 +5,14 @@ import { Switch } from '../ui/Switch'
 import { isProblem } from './activity'
 import type { AppView, AuditEntry, Capabilities, CheckResult, FolderMode, FolderView, OverviewView, RunningAppView } from './types'
 
-type Section = 'overview' | 'apps' | 'folders' | 'capabilities' | 'activity' | 'setup'
+type Section = 'overview' | 'apps' | 'folders' | 'capabilities' | 'export' | 'activity' | 'setup'
 
 const sections: { id: Section; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'apps', label: 'Apps' },
   { id: 'folders', label: 'Folders' },
   { id: 'capabilities', label: 'Capabilities' },
+  { id: 'export', label: 'Workflow export' },
   { id: 'activity', label: 'Activity' },
   { id: 'setup', label: 'Setup' },
 ]
@@ -43,6 +44,7 @@ export function DesktopApp() {
         {section === 'apps' && <Apps />}
         {section === 'folders' && <Folders />}
         {section === 'capabilities' && <CapabilitiesSection />}
+        {section === 'export' && <WorkflowExport />}
         {section === 'activity' && <Activity />}
         {section === 'setup' && <Setup />}
       </main>
@@ -282,6 +284,70 @@ function CapabilitiesSection() {
         </ul>
       </Card>
       <ErrorText error={caps.error ?? set.error} />
+    </>
+  )
+}
+
+/** Everything needed to write workflow JSON elsewhere (e.g. a Claude project): apps, their controls, what's allowed. */
+function WorkflowExport() {
+  const [includeText, setIncludeText] = useState(false)
+  const [json, setJson] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const [copied, setCopied] = useState(false)
+
+  async function build() {
+    setBusy(true)
+    setError(null)
+    setCopied(false)
+    try {
+      setJson(await call<string>('workflows.export', { includeTypedText: includeText }))
+    } catch (e) {
+      setError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function save() {
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'connector-workflow-context.json'
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  return (
+    <>
+      <Heading
+        title="Workflow export"
+        subtitle="A JSON file describing this laptop for writing workflows elsewhere — for example in a Claude project: allowed apps and the controls on their open windows, what’s switched on, saved workflows and schedules, key names and limits. Paste the result into the phone’s JSON editor."
+        action={<SmallButton variant="primary" disabled={busy} onClick={() => void build()}>{busy ? 'Reading windows…' : json ? 'Export again' : 'Export'}</SmallButton>}
+      />
+      <Card>
+        <label className="flex items-center gap-4">
+          <div className="flex-1">
+            <p className="font-medium">Include text typed by steps</p>
+            <p className="text-sm text-muted">Off: text that workflows type or fill in shows as “&lt;hidden&gt;”. Control values, window contents and Face ID apps’ controls are never exported.</p>
+          </div>
+          <Switch label="Include text typed by steps" checked={includeText} onChange={setIncludeText} />
+        </label>
+        <p className="mt-3 text-sm text-muted">Open the apps you want to automate first — only controls on open windows can be listed.</p>
+      </Card>
+      {json && (
+        <Card>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="text-sm text-muted">{(json.length / 1024).toFixed(1)} KB</p>
+            <div className="flex gap-2">
+              <SmallButton onClick={() => void navigator.clipboard.writeText(json).then(() => setCopied(true))}>{copied ? 'Copied' : 'Copy'}</SmallButton>
+              <SmallButton onClick={save}>Save file…</SmallButton>
+            </div>
+          </div>
+          <textarea readOnly value={json} rows={18} aria-label="Exported JSON" className="w-full rounded-lg bg-surface p-3 font-mono text-xs" />
+        </Card>
+      )}
+      <ErrorText error={error} />
     </>
   )
 }

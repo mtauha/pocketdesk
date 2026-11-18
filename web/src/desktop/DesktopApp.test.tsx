@@ -119,6 +119,20 @@ describe('Desktop settings', () => {
     await waitFor(() => expect(calls).toContainEqual({ method: 'capabilities.set', params: { name: 'lock', allowed: true } }))
   })
 
+  it('exports workflow context, hiding typed text unless switched on', async () => {
+    const calls = installWebView({ overview: () => overview, 'workflows.export': () => '{"format":"connector-workflow-context/1"}' })
+    renderApp()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Workflow export' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+    expect(await screen.findByRole('textbox', { name: 'Exported JSON' })).toHaveValue('{"format":"connector-workflow-context/1"}')
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Include text typed by steps' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Export again' }))
+    await waitFor(() => expect(calls).toContainEqual({ method: 'workflows.export', params: { includeTypedText: true } }))
+    expect(calls).toContainEqual({ method: 'workflows.export', params: { includeTypedText: false } })
+  })
+
   it('shows failing setup checks with their fix', async () => {
     installWebView({
       overview: () => overview,

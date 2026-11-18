@@ -89,6 +89,7 @@ public static class AgentHost
         builder.Services.AddSingleton<Connector.Core.Schedules.WorkflowStore>();
         builder.Services.AddSingleton<Connector.Core.Schedules.LaptopActions>();
         builder.Services.AddSingleton<Connector.Core.Schedules.WorkflowEngine>();
+        builder.Services.AddSingleton<Connector.Core.Schedules.WorkflowExport>();
         builder.Services.AddSingleton<Connector.Core.Push.PushStore>();
         if (!builder.Services.Any(s => s.ServiceType == typeof(Connector.Core.Push.IPushTransport)))
         {
