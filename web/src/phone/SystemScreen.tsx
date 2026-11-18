@@ -258,6 +258,9 @@ export function SystemScreen({ onLock }: { onLock: () => void }) {
           }}
         />
       )}
+      <p className="mt-2 text-center text-xs text-muted">
+        App built {new Date(__BUILD_TIME__).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+      </p>
     </>
   )
 }

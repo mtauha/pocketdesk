@@ -1,36 +1,71 @@
 import type { Control } from '../lib/api/windows'
-import type { Block } from './screen-layout'
+import type { ControlLeaf, Leaf, View } from './screen-layout'
 
 /**
- * The window as it reads on the laptop: each region with its name, each line with its text and controls side by side.
- * Controls show their state (on/off, value, expanded) and open their actions when tapped — nothing is pressed by
- * scrolling past it.
+ * The window as it reads on the laptop: parts stacked in order, tiles as cards, each line with its text and controls
+ * side by side, big text big. Controls show their state and open their actions when tapped — nothing is pressed just
+ * by scrolling past it.
  */
-export function ScreenView({ blocks, onControl, picking }: { blocks: Block[]; onControl: (c: Control) => void; picking: boolean }) {
-  if (blocks.length === 0) return <p className="px-4 py-4 text-muted">Nothing readable on screen.</p>
-  return (
-    <div className="px-4 py-3">
-      {blocks.map((b, i) => (
-        <section key={i} className={i > 0 ? 'mt-4 border-t border-muted/15 pt-3' : ''}>
-          {b.heading && <h3 className="mb-1.5 text-xs font-medium tracking-wide text-muted uppercase [overflow-wrap:anywhere]">{b.heading}</h3>}
-          {b.rows.map((r, j) => (
-            <div key={j} className={`flex flex-wrap items-center gap-x-2.5 gap-y-1.5 py-0.5 text-[15px] leading-snug ${r.gapBefore ? 'mt-2.5' : ''}`}>
-              {r.pieces.map((p, k) =>
-                p.kind === 'text'
-                  ? <span key={k} className="[overflow-wrap:anywhere]">{p.text}</span>
-                  : <Chip key={k} control={p.control} picking={picking} onClick={() => onControl(p.control)} />,
-              )}
-            </div>
-          ))}
-        </section>
-      ))}
-    </div>
-  )
+export function ScreenView({ view, onControl, picking }: { view: View | null; onControl: (c: Control) => void; picking: boolean }) {
+  if (!view) return <p className="px-4 py-4 text-muted">Nothing readable on screen.</p>
+  return <div className="px-4 py-3"><Part view={view} onControl={onControl} picking={picking} /></div>
 }
 
-function Chip({ control: c, onClick, picking }: { control: Control; onClick: () => void; picking: boolean }) {
+function Part({ view, onControl, picking }: { view: View; onControl: (c: Control) => void; picking: boolean }) {
+  switch (view.kind) {
+    case 'line':
+      return (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 py-0.5 leading-snug">
+          {view.items.map((leaf, i) => <Piece key={i} leaf={leaf} onControl={onControl} picking={picking} />)}
+        </div>
+      )
+    case 'stack':
+      return (
+        <div className={view.divided ? 'divide-y divide-muted/15 [&>*]:py-2.5 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0' : 'space-y-1'}>
+          {view.children.map((c, i) => <Part key={i} view={c} onControl={onControl} picking={picking} />)}
+        </div>
+      )
+    case 'cards':
+      return (
+        <div className="my-1 grid grid-cols-2 gap-2">
+          {view.children.map((c, i) => (
+            <div key={i} className="min-w-0 rounded-xl bg-surface p-2.5">
+              <Part view={c} onControl={onControl} picking={picking} />
+            </div>
+          ))}
+        </div>
+      )
+    case 'section':
+      return (
+        <section className="my-2">
+          {view.heading && <h3 className="mb-1 text-xs font-medium tracking-wide text-muted uppercase [overflow-wrap:anywhere]">{view.heading}</h3>}
+          <Part view={view.body} onControl={onControl} picking={picking} />
+        </section>
+      )
+  }
+}
+
+const textStyle = {
+  small: 'text-[13px] text-muted',
+  normal: 'text-[15px]',
+  large: 'text-[17px] font-semibold',
+  huge: 'text-[22px] font-semibold tabular-nums',
+} as const
+
+function Piece({ leaf, onControl, picking }: { leaf: Leaf; onControl: (c: Control) => void; picking: boolean }) {
+  if (leaf.kind === 'text') return <span className={`min-w-0 [overflow-wrap:anywhere] ${textStyle[leaf.size]}`}>{leaf.text}</span>
+  return <Chip leaf={leaf} picking={picking} onClick={() => onControl(leaf.control)} />
+}
+
+function Chip({ leaf, onClick, picking }: { leaf: ControlLeaf; onClick: () => void; picking: boolean }) {
+  const c = leaf.control
   const base = `inline-flex max-w-full min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1 text-left text-[14px] transition-colors active:opacity-70 ${c.enabled ? '' : 'opacity-40'} ${picking ? 'ring-2 ring-accent/50' : ''}`
-  const name = <span className="min-w-0 [overflow-wrap:anywhere]">{c.name}</span>
+  const name = (
+    <span className="min-w-0 [overflow-wrap:anywhere]">
+      {c.name}
+      {leaf.caption && <span className="ml-1 font-normal opacity-70">{leaf.caption}</span>}
+    </span>
+  )
 
   if (c.actions.includes('set-value')) {
     return (

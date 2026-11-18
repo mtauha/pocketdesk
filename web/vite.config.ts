@@ -9,6 +9,8 @@ const agentWwwroot = fileURLToPath(new URL('../agent/src/Connector.Agent/wwwroot
 
 // https://vite.dev/config/
 export default defineConfig({
+  // Shown on the phone's System screen, so you can tell whether it picked up a new build.
+  define: { __BUILD_TIME__: JSON.stringify(new Date().toISOString()) },
   plugins: [
     react(),
     tailwindcss(),

@@ -138,7 +138,7 @@ public sealed class UiaWindowAutomation : IWindowAutomation, IDisposable
 
         var nodes = new List<Node>();
         var texts = new List<string>();
-        var layout = new List<ScreenItem>();
+        ScreenNode screen;
         string title;
         using (cache.Activate())
         {
@@ -147,10 +147,12 @@ public sealed class UiaWindowAutomation : IWindowAutomation, IDisposable
             title = root.Properties.Name.ValueOrDefault ?? "";
             var origin = root.Properties.BoundingRectangle.ValueOrDefault;
             var visited = 0;
-            Walk(root, [], new Walker(nodes, texts, layout, origin.X, origin.Y), ref visited);
+            var walker = new Walker(nodes, texts, origin.X, origin.Y);
+            var top = Walk(root, [], walker, ref visited);
+            screen = walker.Group("Window", title, new System.Drawing.Rectangle(origin.X, origin.Y, origin.Width, origin.Height), top);
         }
         var snapshot = new WindowSnapshot(window.ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture), title,
-            texts, nodes.Select(n => n.View).ToList(), layout);
+            texts, nodes.Select(n => n.View).ToList(), screen);
         return (snapshot, nodes);
     }
 
@@ -161,27 +163,50 @@ public sealed class UiaWindowAutomation : IWindowAutomation, IDisposable
         element.TryGetPropertyValue<T>(id, out var value) ? value : default;
 
     /// <summary>What one walk collects. Positions are made relative to the window's top-left corner.</summary>
-    private sealed record Walker(List<Node> Nodes, List<string> Texts, List<ScreenItem> Layout, int OriginX, int OriginY)
+    private sealed record Walker(List<Node> Nodes, List<string> Texts, int OriginX, int OriginY)
     {
-        public void Place(string kind, IReadOnlyList<string> ancestors, System.Drawing.Rectangle r, string? text = null, string? controlId = null) =>
-            Layout.Add(new ScreenItem(kind, string.Join(" › ", ancestors), r.X - OriginX, r.Y - OriginY, r.Width, r.Height, text, controlId));
+        public ScreenNode Leaf(string kind, System.Drawing.Rectangle r, string? text = null, string? controlId = null) =>
+            new(kind, r.X - OriginX, r.Y - OriginY, r.Width, r.Height, text, controlId);
+
+        /// <summary>A box around several things. Its own bounds when it has some, else the union of what's inside.</summary>
+        public ScreenNode Group(string type, string? name, System.Drawing.Rectangle r, List<ScreenNode> children)
+        {
+            if (r.Width <= 0 || r.Height <= 0)
+            {
+                var placed = children.Where(c => c.W > 0 && c.H > 0).ToList();
+                if (placed.Count > 0)
+                {
+                    int x = placed.Min(c => c.X), y = placed.Min(c => c.Y);
+                    return new ScreenNode("group", x, y, placed.Max(c => c.X + c.W) - x, placed.Max(c => c.Y + c.H) - y, Type: type, Name: name, Children: children);
+                }
+                return new ScreenNode("group", 0, 0, 0, 0, Type: type, Name: name, Children: children);
+            }
+            return new ScreenNode("group", r.X - OriginX, r.Y - OriginY, r.Width, r.Height, Type: type, Name: name, Children: children);
+        }
     }
 
-    private void Walk(AutomationElement element, List<string> ancestors, Walker w, ref int visited)
+    /// <summary>
+    /// Collects the controls and texts under <paramref name="element"/> and returns them as the app nests them:
+    /// a container holding one thing collapses into that thing; one holding several becomes a group.
+    /// </summary>
+    private List<ScreenNode> Walk(AutomationElement element, List<string> ancestors, Walker w, ref int visited)
     {
         var nodes = w.Nodes;
         var texts = w.Texts;
+        var result = new List<ScreenNode>();
         AutomationElement[] children;
         try { children = element.CachedChildren; }
-        catch (Exception ex) when (ex is COMException or InvalidOperationException) { return; }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException) { return result; }
 
         foreach (var child in children)
         {
-            if (++visited > MaxNodes) return;
+            if (++visited > MaxNodes) return result;
             var p = child.Properties;
             var name = Clip(p.Name.ValueOrDefault, MaxNameLength);
             var type = p.ControlType.ValueOrDefault.ToString();
             var visible = !p.IsOffscreen.ValueOrDefault;
+            var rect = p.BoundingRectangle.ValueOrDefault;
+            ScreenNode? leaf = null;
 
             if (visible && name.Length > 0)
             {
@@ -210,18 +235,28 @@ public sealed class UiaWindowAutomation : IWindowAutomation, IDisposable
                     var id = string.Join('.', p.RuntimeId.ValueOrDefault ?? []);
                     nodes.Add(new Node(child, new ControlView(id, type, name, string.Join(" › ", ancestors), actions, p.IsEnabled.ValueOrDefault,
                         value, toggled, expanded, selected)));
-                    w.Place("control", ancestors, p.BoundingRectangle.ValueOrDefault, controlId: id);
+                    leaf = w.Leaf("control", rect, controlId: id);
                 }
                 else if (actions.Count == 0 && type == nameof(ControlType.Text) && texts.Count < MaxTexts)
                 {
                     texts.Add(name);
-                    w.Place("text", ancestors, p.BoundingRectangle.ValueOrDefault, text: name);
+                    leaf = w.Leaf("text", rect, text: name);
                 }
             }
 
             var path = name.Length > 0 && type != nameof(ControlType.Text) ? [.. ancestors, $"{type}:{Clip(name, 60)}"] : ancestors;
-            Walk(child, path, w, ref visited);
+            var inner = Walk(child, path, w, ref visited);
+
+            if (leaf is not null)
+            {
+                result.Add(leaf);
+                // A control's own caption (text inside it that its name already says) isn't shown twice.
+                result.AddRange(leaf.Kind == "control" ? inner.Where(n => !(n.Kind == "text" && name.Contains(n.Text!, StringComparison.OrdinalIgnoreCase))) : inner);
+            }
+            else if (inner.Count == 1) result.Add(inner[0]);
+            else if (inner.Count > 1) result.Add(w.Group(type, visible && name.Length > 0 ? name : null, rect, inner));
         }
+        return result;
     }
 
     private static string Clip(string? value, int max)

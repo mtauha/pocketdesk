@@ -17,16 +17,18 @@ export interface Control {
   selected: boolean | null
 }
 
-/** One thing on screen in reading order, with its region and position in the window (pixels). */
-export interface ScreenItem {
-  kind: 'text' | 'control'
-  section: string
+/** The window as the app nests it: text and control leaves inside the app's own boxes (`group`). Pixels from the window's corner. */
+export interface ScreenNode {
+  kind: 'group' | 'text' | 'control'
   x: number
   y: number
   w: number
   h: number
   text?: string | null
   controlId?: string | null
+  type?: string | null
+  name?: string | null
+  children?: ScreenNode[] | null
 }
 
 export interface Snapshot {
@@ -35,7 +37,7 @@ export interface Snapshot {
   texts: string[]
   controls: Control[]
   /** Missing from older agents. */
-  layout?: ScreenItem[] | null
+  screen?: ScreenNode | null
   frameOnly: boolean
 }
 

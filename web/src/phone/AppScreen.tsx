@@ -33,7 +33,7 @@ export function AppDetailScreen({ id }: { id: string }) {
   const [scheduling, setScheduling] = useState(false)
   const [toSchedule, setToSchedule] = useState<{ label: string; action: ScheduleAction } | null>(null)
 
-  const blocks = useMemo(() => (snapshot.data ? buildScreen(snapshot.data) : []), [snapshot.data])
+  const layout = useMemo(() => (snapshot.data ? buildScreen(snapshot.data) : null), [snapshot.data])
   // The sheet follows the live snapshot, so a toggle or value updates while it's open.
   const openedControl = opened ? snapshot.data?.controls.find((c) => c.controlId === opened) : undefined
 
@@ -132,7 +132,7 @@ export function AppDetailScreen({ id }: { id: string }) {
             {scheduling && <p className="border-b border-muted/15 px-4 py-2.5 text-sm text-muted">Tap the control you want to schedule.</p>}
             {view === 'screen' && (
               <ScreenView
-                blocks={blocks}
+                view={layout}
                 picking={scheduling}
                 onControl={(c) => (scheduling ? setToSchedule(scheduleFor(c, id, app.data?.name ?? 'the app')) : setOpened(c.controlId))}
               />

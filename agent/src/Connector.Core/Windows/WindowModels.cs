@@ -16,14 +16,16 @@ public sealed record ControlView(
     bool? Selected = null);
 
 /// <summary>
-/// One thing on screen, in reading order: a piece of text, or a control (by <see cref="ControlId"/>, listed in
-/// <see cref="WindowSnapshot.Controls"/>). <see cref="Section"/> is the named containers it sits in (like a control's
-/// ancestor path); X/Y/W/H are its position in the window, in pixels, so the phone can rebuild rows and columns.
+/// The window as the app builds it (SPEC › windows, r7.3): <c>text</c> and <c>control</c> leaves (a control by
+/// <see cref="ControlId"/>, listed in <see cref="WindowSnapshot.Controls"/>) inside <c>group</c> boxes — the app's own
+/// containers, kept only where they hold more than one thing. X/Y/W/H are pixels from the window's top-left corner, so
+/// the phone can tell side-by-side from stacked, and big text from small. Same visibility rules as texts and controls.
 /// </summary>
-public sealed record ScreenItem(string Kind, string Section, int X, int Y, int W, int H, string? Text = null, string? ControlId = null);
+public sealed record ScreenNode(string Kind, int X, int Y, int W, int H, string? Text = null, string? ControlId = null,
+    string? Type = null, string? Name = null, IReadOnlyList<ScreenNode>? Children = null);
 
 public sealed record WindowSnapshot(string WindowId, string Title, IReadOnlyList<string> Texts, IReadOnlyList<ControlView> Controls,
-    IReadOnlyList<ScreenItem>? Layout = null)
+    ScreenNode? Screen = null)
 {
     /// <summary>Only a window frame came back (e.g. WebView2 apps without focus, suspended UWP apps).</summary>
     public bool FrameOnly => Controls.Count <= 3 && Texts.Count == 0;
