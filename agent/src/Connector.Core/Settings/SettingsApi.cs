@@ -27,7 +27,8 @@ public sealed class SettingsApi(
     RemoteAccessState remote,
     AuditLog audit,
     AgentOptions options,
-    IHostDialogs dialogs)
+    IHostDialogs dialogs,
+    Push.PushStore? push = null)
 {
     // Identities from the last running-apps listing, keyed by an opaque token. The page can only add apps the agent
     // itself discovered — it never supplies an identity.
@@ -125,6 +126,7 @@ public sealed class SettingsApi(
             }
             var removed = passkeys.DeleteAll();
             var ended = sessions.RevokeAll();
+            push?.Delete(); // no reminders to a phone that's gone
             Audit("phone.revoke", $"passkeys removed: {removed}; sessions ended: {ended}");
             return true;
         });

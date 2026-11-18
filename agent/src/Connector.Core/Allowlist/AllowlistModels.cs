@@ -48,6 +48,8 @@ public enum Capability
     RemoteInput,
     /// <summary>Delayed, clock-time and repeating actions run by the agent (SPEC › schedules, amendment r5).</summary>
     Schedules,
+    /// <summary>A push notification on the phone shortly before a schedule runs (SPEC › schedule-reminders, amendment r6).</summary>
+    ScheduleReminders,
 }
 
 public static class CapabilityNames
@@ -62,6 +64,7 @@ public static class CapabilityNames
         Capability.ClipboardWrite => "clipboard-write",
         Capability.RemoteInput => "remote-input",
         Capability.Schedules => "schedules",
+        Capability.ScheduleReminders => "schedule-reminders",
         _ => throw new ArgumentOutOfRangeException(nameof(c)),
     };
 

@@ -81,10 +81,22 @@ SPEC amendment r4 adds module `input`; details in SPEC › `input` and `tasks/to
   - Phone routes: `/apps`, `/apps/{id}`, `/files`, `/files/{root}/{path…}`, `/system`, `/system/input` (full screen, no tab bar), `/system/schedules`. Navigation API router with view transitions.
   - Shared `ui/Sheet`, `ui/Button`, `ui/Switch`.
 
+## Schedule reminders (M13, 2026-11-18) — built, needs the iPhone
+
+SPEC amendment r6 (owner approved): a notification **on the iPhone** about 15 s before a schedule runs, even with the app closed. Declarative Web Push via Apple — the one laptop → phone message, and it goes through Apple, never the tailnet. Tailnet policy unchanged.
+- **Turn it on:** laptop settings → Capabilities → *Schedule reminders* (off by default), then phone → System → Schedules → *Remind me before runs* (iOS asks for notification permission).
+- **Code:** `Connector.Core/Push/` (RFC 8291 encryption + VAPID with .NET built-ins, no new packages; subscription pinned to `web.push.apple.com`), `Schedules/ScheduleReminders.cs` (called by `ScheduleRunner` each tick, sends in the background), phone `web/src/phone/ReminderSwitch.tsx` + `web/src/lib/api/push.ts`.
+- **Rules:** once per occurrence, only if ≥ 5 s left; none for `every` < 5 min, paused schedules, paused remote access or a lost permission. TTL 60 s, no retries; 404/410 from Apple deletes the subscription. Re-pairing or revoking the phone deletes it too.
+- **Secrets:** VAPID key pair and the subscription live in the `settings` table (`push.*`). Never logged.
+
+**Not deployed yet** (Connector was running and can't be restarted from Claude): quit Connector from the tray, `dotnet build agent/Connector.slnx`, start `Connector.exe` from Explorer. The web build is already in `wwwroot`.
+
+**To check on the iPhone:** turn both switches on, add "Lock in 1 min", lock the phone. A notification titled with the label and "Runs at HH:mm:ss" should arrive ~15 s before. If none: Activity on the laptop shows `push.send` with Apple's status (403 = VAPID/JWT problem, 400 = payload problem).
+
 ## How to build, run, deploy
 
 ```
-dotnet test agent/tests/Connector.Core.Tests        # 309 tests
+dotnet test agent/tests/Connector.Core.Tests        # 401 tests (M13)
 npm --prefix web test                                # or: cd web; npx vitest run
 npm --prefix web run build                           # → agent wwwroot
 ```

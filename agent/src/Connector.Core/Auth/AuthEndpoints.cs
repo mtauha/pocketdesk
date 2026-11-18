@@ -62,7 +62,7 @@ public static class AuthEndpoints
         });
 
         auth.MapPost("/register", async (JsonElement body, HttpContext http, PairingService pairing, TrustSettings trust, ChallengeCache cache,
-            PasskeyStore passkeys, SessionStore sessions, AuditLog audit, TimeProvider time) =>
+            PasskeyStore passkeys, SessionStore sessions, AuditLog audit, TimeProvider time, Push.PushStore push) =>
         {
             var token = body.TryGetProperty("token", out var t) ? t.GetString() ?? "" : "";
             if (pairing.State(token) != PairingState.Confirmed) return Results.Json(new { error = "pairing-not-confirmed" }, statusCode: 409);
@@ -83,6 +83,7 @@ public static class AuthEndpoints
                 var credentialId = Base64Url.Encode(credential.Id);
                 passkeys.ReplaceAll(new StoredPasskey(credentialId, credential.PublicKey, credential.User.Id, credential.SignCount, device, time.GetUtcNow()));
                 var revoked = sessions.RevokeAll();
+                push.Delete(); // the old phone's reminders stop with its passkey
                 pairing.Complete(token);
                 audit.Write("pairing.complete", device, $"ok; previous sessions revoked: {revoked}", tailscaleLogin: Login(http));
                 StartSession(http, sessions, credentialId, audit);

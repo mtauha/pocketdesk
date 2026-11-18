@@ -17,7 +17,8 @@ namespace Connector.Core.Schedules;
 /// </summary>
 public sealed class ScheduleRunner(
     ScheduleStore store, AllowlistStore allowlist, RunningApps running, IWindowAutomation uia, ISystemActions system,
-    KeepAwake keepAwake, RemoteAccessState remote, AuditLog audit, TimeProvider time, IInputInjector input, LockMonitor locks)
+    KeepAwake keepAwake, RemoteAccessState remote, AuditLog audit, TimeProvider time, IInputInjector input, LockMonitor locks,
+    ScheduleReminders reminders)
     : BackgroundService
 {
     /// <summary>Clock times are the laptop's. Tests pin a zone.</summary>
@@ -141,7 +142,11 @@ public sealed class ScheduleRunner(
         {
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
-                try { RunDue(); }
+                try
+                {
+                    RunDue();
+                    _ = reminders.Check(time.GetUtcNow()); // sends in the background; never delays a run
+                }
                 catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or IOException) { } // try again next second
             }
         }

@@ -32,7 +32,7 @@ public sealed class SettingsApiTests : IAsyncDisposable
         _agent = TestAgent.StartAsync().GetAwaiter().GetResult();
         var api = new SettingsApi(_agent.Service<AllowlistStore>(), _agent.Service<RunningApps>(), _agent.Service<TrustSettings>(),
             _agent.Service<PasskeyStore>(), _agent.Service<SessionStore>(), _agent.Service<RemoteAccessState>(), _agent.Service<AuditLog>(),
-            _agent.Service<AgentOptions>(), _dialogs);
+            _agent.Service<AgentOptions>(), _dialogs, _agent.Service<Connector.Core.Push.PushStore>());
         _bridge = api.CreateBridge();
     }
 
@@ -155,6 +155,8 @@ public sealed class SettingsApiTests : IAsyncDisposable
     public async Task Revoke_requires_native_confirmation()
     {
         var session = _agent.SignInDirect();
+        var push = _agent.Service<Connector.Core.Push.PushStore>();
+        push.Save(new Connector.Core.Push.PushSubscription("https://web.push.apple.com/x", new("p", "a")));
         _dialogs.ConfirmAnswer = false;
         Assert.False((await Ok("phone.revoke")).GetBoolean());
         Assert.NotNull(_agent.Service<SessionStore>().Validate(session));
@@ -162,6 +164,7 @@ public sealed class SettingsApiTests : IAsyncDisposable
         _dialogs.ConfirmAnswer = true;
         Assert.True((await Ok("phone.revoke")).GetBoolean());
         Assert.Null(_agent.Service<SessionStore>().Validate(session));
+        Assert.Null(push.Subscription); // no reminders to a removed phone
     }
 
     [Fact]

@@ -8,6 +8,7 @@ import { useNow } from '../lib/use-now'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
 import { inputDrafts } from './schedule-logic'
+import { ReminderSwitch } from './ReminderSwitch'
 import { ScheduleSheet } from './ScheduleSheet'
 import { ScreenHeader } from './ScreenHeader'
 import { Badge, Group, Row } from './screens'
@@ -44,6 +45,7 @@ export function SchedulesScreen() {
 
       {allowed && (
         <>
+          <ReminderSwitch allowed={can('schedule-reminders')} />
           <Group footer="The laptop runs these, even while your iPhone is locked or away. Times are the laptop’s.">
             {schedules.isPending && <p className="px-4 py-6 text-center text-muted">Loading…</p>}
             {schedules.data?.length === 0 && <p className="px-4 py-6 text-center text-muted">Nothing scheduled.</p>}
