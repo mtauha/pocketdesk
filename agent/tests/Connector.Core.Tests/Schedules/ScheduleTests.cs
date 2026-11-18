@@ -6,7 +6,9 @@ using Connector.Core.Allowlist;
 using Connector.Core.Audit;
 using Connector.Core.Auth;
 using Connector.Core.Hosting;
+using Connector.Core.Input;
 using Connector.Core.Machine;
+using Connector.Core.Tests.Input;
 using Connector.Core.Power;
 using Connector.Core.Schedules;
 using Connector.Core.Tests.Machine;
@@ -99,29 +101,33 @@ public class ScheduleRunTests
 {
     private static StringContent Body(string json) => new(json, Encoding.UTF8, "application/json");
 
-    private sealed record Setup(TestAgent Agent, ManualTimeProvider Time, FakeSystemActions System, FakeWindows Windows) : IAsyncDisposable
+    private sealed record Setup(TestAgent Agent, ManualTimeProvider Time, FakeSystemActions System, FakeWindows Windows, FakeInjector Input) : IAsyncDisposable
     {
         public ScheduleStore Store => Agent.Service<ScheduleStore>();
         public ScheduleRunner Runner => Agent.Service<ScheduleRunner>();
         public ValueTask DisposeAsync() => Agent.DisposeAsync();
     }
 
-    private static async Task<Setup> StartAsync(params Capability[] allowed)
+    private static async Task<Setup> StartAsync(params Capability[] allowed) => await StartAsync(locked: false, allowed);
+
+    private static async Task<Setup> StartAsync(bool locked, params Capability[] allowed)
     {
         ScheduleRunner.Zone = TimeZoneInfo.Utc;
         var time = new ManualTimeProvider(new DateTimeOffset(2026, 11, 18, 12, 0, 0, TimeSpan.Zero));
         var system = new FakeSystemActions();
         var windows = new FakeWindows();
-        var agent = await TestAgent.StartAsync(time: time, configureServices: s =>
+        var input = new FakeInjector(); // never type or click on the machine running the tests
+        var agent = await TestAgent.StartAsync(time: time, locked: locked, configureServices: s =>
         {
             s.AddSingleton<ISystemActions>(system);
             s.AddSingleton<IPowerRequest>(new FakePowerRequest());
             s.AddSingleton<IWindowAutomation>(windows);
+            s.AddSingleton<IInputInjector>(input);
         });
         var allowlist = agent.Service<AllowlistStore>();
         allowlist.SetCapability(Capability.Schedules, true);
         foreach (var c in allowed) allowlist.SetCapability(c, true);
-        return new Setup(agent, time, system, windows);
+        return new Setup(agent, time, system, windows, input);
     }
 
     private static Schedule Add(Setup s, ScheduleTrigger trigger, ScheduleAction action, string label = "Test") =>
@@ -240,6 +246,104 @@ public class ScheduleRunTests
 
         Assert.Empty(s.Windows.Acted);
         Assert.Equal(result, s.Store.Find(schedule.Id)!.LastResult);
+    }
+
+    // ---- keyboard and mouse (r5.1) ---------------------------------------------------------------------------
+
+    private async Task<string?> RunOnceAsync(Setup s, ScheduleAction action)
+    {
+        var schedule = Add(s, new ScheduleTrigger("delay", Seconds: 5), action);
+        s.Time.Advance(TimeSpan.FromSeconds(5));
+        s.Runner.RunDue();
+        await Task.CompletedTask;
+        return s.Store.Find(schedule.Id)!.LastResult;
+    }
+
+    [Fact]
+    public async Task Typing_runs_through_the_trackpad_keyboard_and_is_never_logged()
+    {
+        await using var s = await StartAsync(Capability.RemoteInput);
+
+        var result = await RunOnceAsync(s, new ScheduleAction("type", Value: "hi\nthere"));
+
+        Assert.Equal("ok", result);
+        Assert.Equal(new UnicodeUnit('h', true), s.Input.Sent.First());
+        Assert.Contains(new VirtualKey(InputKeys.Enter, true), s.Input.Sent);
+        Assert.DoesNotContain(s.Agent.Service<AuditLog>().Recent(), e => $"{e.Target}{e.Result}".Contains("there", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Long_text_is_typed_in_full()
+    {
+        await using var s = await StartAsync(Capability.RemoteInput);
+
+        await RunOnceAsync(s, new ScheduleAction("type", Value: new string('a', 1200)));
+
+        Assert.Equal(2400, s.Input.Sent.Count(e => e is UnicodeUnit));
+    }
+
+    [Fact]
+    public async Task Shortcuts_clicks_and_scrolls()
+    {
+        await using var s = await StartAsync(Capability.RemoteInput);
+
+        await RunOnceAsync(s, new ScheduleAction("key", Name: "c", Mods: ["ctrl"]));
+        Assert.Equal(
+            [new VirtualKey(InputKeys.Control, true), new VirtualKey('C', true), new VirtualKey('C', false), new VirtualKey(InputKeys.Control, false)],
+            s.Input.Sent.ToArray());
+
+        while (s.Input.Sent.TryDequeue(out _)) { }
+        await RunOnceAsync(s, new ScheduleAction("click", Action: "double", Name: "left"));
+        Assert.Equal(4, s.Input.Sent.Count(e => e is PointerButton { Button: MouseButton.Left }));
+
+        while (s.Input.Sent.TryDequeue(out _)) { }
+        await RunOnceAsync(s, new ScheduleAction("scroll", Action: "down", Amount: 15));
+        Assert.Equal([new WheelTurn(-1200, false), new WheelTurn(-600, false)], s.Input.Sent.ToArray());
+    }
+
+    [Fact]
+    public async Task Input_is_skipped_while_locked_and_fails_into_an_admin_window()
+    {
+        await using (var locked = await StartAsync(locked: true, Capability.RemoteInput))
+        {
+            Assert.Equal("skipped: the laptop is locked", await RunOnceAsync(locked, new ScheduleAction("key", Name: "Enter")));
+            Assert.Empty(locked.Input.Sent);
+        }
+
+        await using var s = await StartAsync(Capability.RemoteInput);
+        s.Input.Elevated = true;
+        Assert.Equal("fail: an admin window is in front", await RunOnceAsync(s, new ScheduleAction("key", Name: "Enter")));
+        Assert.Empty(s.Input.Sent);
+    }
+
+    [Fact]
+    public async Task Input_needs_mouse_and_keyboard_allowed_at_run_time()
+    {
+        await using var s = await StartAsync(); // remote-input off
+        Assert.Equal("skipped: no longer allowed", await RunOnceAsync(s, new ScheduleAction("type", Value: "x")));
+        Assert.Empty(s.Input.Sent);
+    }
+
+    [Theory]
+    [InlineData("""{"label":"k","trigger":{"kind":"delay","seconds":5},"action":{"kind":"key","name":"Hyper"}}""", HttpStatusCode.BadRequest)]
+    [InlineData("""{"label":"k","trigger":{"kind":"delay","seconds":5},"action":{"kind":"key","name":"Delete","mods":["meta"]}}""", HttpStatusCode.BadRequest)]
+    [InlineData("""{"label":"k","trigger":{"kind":"delay","seconds":5},"action":{"kind":"scroll","action":"down","amount":500}}""", HttpStatusCode.BadRequest)]
+    [InlineData("""{"label":"k","trigger":{"kind":"delay","seconds":5},"action":{"kind":"click","name":"thumb","action":"click"}}""", HttpStatusCode.BadRequest)]
+    [InlineData("""{"label":"k","trigger":{"kind":"delay","seconds":5},"action":{"kind":"key","name":"Tab","mods":["alt"]}}""", HttpStatusCode.OK)]
+    public async Task Input_schedules_are_checked_like_the_trackpad(string body, HttpStatusCode expected)
+    {
+        await using var s = await StartAsync(Capability.RemoteInput);
+        using var response = await s.Agent.SendAsync(Create(s, s.Agent.SignInDirect(), body, approved: true));
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Input_cant_be_scheduled_without_mouse_and_keyboard()
+    {
+        await using var s = await StartAsync();
+        const string body = """{"label":"t","trigger":{"kind":"delay","seconds":5},"action":{"kind":"type","value":"x"}}""";
+        using var response = await s.Agent.SendAsync(Create(s, s.Agent.SignInDirect(), body, approved: true));
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     // ---- API ----------------------------------------------------------------------------------------------

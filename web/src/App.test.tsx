@@ -255,6 +255,47 @@ describe('System screen', () => {
     expect(screen.queryByRole('button', { name: /^Shut down/ })).not.toBeInTheDocument()
   })
 
+  it('schedules keyboard and mouse only when mouse & keyboard is allowed', async () => {
+    stubApi({
+      '/api/auth/session': signedIn,
+      '/api/system': system({ schedules: true, 'remote-input': true }),
+      '/api/schedules': () => json([]),
+      '/api/apps': () => json([]),
+    })
+    history.replaceState(null, '', '/system/schedules')
+    renderApp()
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Type text/ }))
+    const sheet = within(screen.getByRole('dialog'))
+    expect(sheet.getByRole('button', { name: 'Schedule with Face ID' })).toBeDisabled()
+    fireEvent.change(sheet.getByLabelText('Text to type'), { target: { value: 'hello' } })
+    // The label says what happens, never the text itself.
+    expect(sheet.getByText('Type 5 characters').textContent).not.toContain('hello')
+    expect(sheet.getByRole('button', { name: 'Schedule with Face ID' })).toBeEnabled()
+    fireEvent.click(sheet.getByRole('button', { name: 'Cancel' }))
+
+    fireEvent.click(screen.getByRole('button', { name: /^Press keys/ }))
+    const keys = within(screen.getByRole('dialog'))
+    fireEvent.change(keys.getByLabelText('Key'), { target: { value: '__char' } })
+    fireEvent.change(keys.getByLabelText('Character'), { target: { value: 'c' } })
+    fireEvent.click(keys.getByRole('button', { name: 'Ctrl' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('Press Ctrl+C')
+  })
+
+  it('hides keyboard and mouse schedules without mouse & keyboard', async () => {
+    stubApi({
+      '/api/auth/session': signedIn,
+      '/api/system': system({ schedules: true, lock: true }),
+      '/api/schedules': () => json([]),
+      '/api/apps': () => json([]),
+    })
+    history.replaceState(null, '', '/system/schedules')
+    renderApp()
+
+    await screen.findByRole('button', { name: /^Lock the laptop/ })
+    expect(screen.queryByRole('button', { name: /^Type text/ })).not.toBeInTheDocument()
+  })
+
   it('hides mouse & keyboard when not allowed', async () => {
     stubApi({ '/api/auth/session': signedIn, '/api/system': system({ lock: true }) })
     history.replaceState(null, '', '/system')

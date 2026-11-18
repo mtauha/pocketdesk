@@ -17,10 +17,16 @@ public static class ScheduleEndpoints
 
         g.MapGet("/", (ScheduleStore store) => store.All()).RequireCapability(Capability.Schedules);
 
-        g.MapPost("/", (ScheduleRequest body, HttpContext http, ScheduleStore store, AllowlistStore allowlist, AuditLog audit, TimeProvider time) =>
+        g.MapPost("/", (ScheduleRequest body, HttpContext http, ScheduleStore store, AllowlistStore allowlist, AuditLog audit, TimeProvider time,
+            Connector.Core.Input.IInputInjector input) =>
         {
             if (ScheduleRules.Invalid(body) is { } error) return Results.Json(new { error }, statusCode: StatusCodes.Status400BadRequest);
             if (!ScheduleRules.Allowed(body.Action, allowlist)) return Results.NotFound(); // same as the action's own endpoint
+            // Keyboard and mouse use the trackpad's own parser, so an unknown key is refused now, not at run time.
+            if (body.Action.IsInput && !InputScheduling.IsValid(body.Action, input))
+            {
+                return Results.Json(new { error = "bad-action" }, statusCode: StatusCodes.Status400BadRequest);
+            }
             if (store.Count() >= ScheduleRules.MaxSchedules) return Results.Json(new { error = "too-many" }, statusCode: StatusCodes.Status409Conflict);
             var now = time.GetUtcNow();
             var label = string.IsNullOrWhiteSpace(body.Label) ? "Schedule" : body.Label.Trim();

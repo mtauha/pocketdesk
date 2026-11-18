@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { withStepUp } from './auth'
 import { api } from './client'
+import type { Modifier, MouseButton } from './input'
 import type { ControlAction } from './windows'
 
 /** Schedules (SPEC › schedules): managed here, run by the laptop agent even while the phone is away. */
@@ -12,10 +13,23 @@ export type ScheduleTrigger =
 
 export type SystemActionName = 'lock' | 'sleep' | 'restart' | 'shutdown' | 'keep-awake-on' | 'keep-awake-off'
 
+/** Keyboard and mouse (r5.1): the same keys and buttons as the trackpad screen. */
+export type InputScheduleAction =
+  | { kind: 'type'; value: string }
+  | { kind: 'key'; name: string; mods?: Modifier[] }
+  | { kind: 'click'; name: MouseButton; action: 'click' | 'double' }
+  | { kind: 'scroll'; action: 'up' | 'down'; amount: number }
+
 export type ScheduleAction =
   | { kind: 'control'; appId: string; expect: { type: string; name: string; ancestorPath: string }; action: ControlAction; value?: string | null }
   | { kind: 'launch'; appId: string }
   | { kind: 'system'; name: SystemActionName }
+  | InputScheduleAction
+
+export const isInputAction = (a: ScheduleAction): a is InputScheduleAction => ['type', 'key', 'click', 'scroll'].includes(a.kind)
+
+export const MAX_TEXT = 10_000
+export const MAX_SCROLL_NOTCHES = 50
 
 export interface Schedule {
   id: string

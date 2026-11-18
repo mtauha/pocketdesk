@@ -7,6 +7,7 @@ import {
 import { useNow } from '../lib/use-now'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
+import { inputDrafts } from './schedule-logic'
 import { ScheduleSheet } from './ScheduleSheet'
 import { ScreenHeader } from './ScreenHeader'
 import { Badge, Group, Row } from './screens'
@@ -69,8 +70,23 @@ export function SchedulesScreen() {
                 <p className="text-[17px]">Open {a.name}</p>
               </Row>
             ))}
-            {systemActions.length === 0 && apps.data?.length === 0 && <p className="px-4 py-4 text-muted">Nothing is allowed that could be scheduled.</p>}
+            {systemActions.length === 0 && apps.data?.length === 0 && !can('remote-input') && (
+              <p className="px-4 py-4 text-muted">Nothing is allowed that could be scheduled.</p>
+            )}
           </Group>
+
+          {can('remote-input') && (
+            <>
+              <h2 className="mb-1.5 px-4 text-xs font-medium tracking-wide text-muted uppercase">Keyboard &amp; mouse</h2>
+              <Group footer="Goes to whatever window is in front on the laptop. Skipped while the laptop is locked.">
+                {inputDrafts.map((d) => (
+                  <Row key={d.label} chevron onClick={() => setCreating({ label: d.label, action: d.action })}>
+                    <p className="text-[17px]">{d.label}</p>
+                  </Row>
+                ))}
+              </Group>
+            </>
+          )}
         </>
       )}
 

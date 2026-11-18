@@ -14,9 +14,17 @@ public sealed record ScheduleTrigger(string Kind, int? Seconds = null, string? T
 /// <summary>
 /// What a schedule does. <c>control</c>: an app control (<see cref="AppId"/>, <see cref="Expect"/>,
 /// <see cref="Action"/>, optional <see cref="Value"/>) · <c>launch</c>: open <see cref="AppId"/> ·
-/// <c>system</c>: <see cref="Name"/> = lock | sleep | restart | shutdown | keep-awake-on | keep-awake-off.
+/// <c>system</c>: <see cref="Name"/> = lock | sleep | restart | shutdown | keep-awake-on | keep-awake-off ·
+/// keyboard and mouse (r5.1): <c>type</c> <see cref="Value"/> · <c>key</c> <see cref="Name"/> + <see cref="Mods"/> ·
+/// <c>click</c> <see cref="Name"/> = left|right|middle, <see cref="Action"/> = click|double ·
+/// <c>scroll</c> <see cref="Action"/> = up|down, <see cref="Amount"/> notches.
 /// </summary>
-public sealed record ScheduleAction(string Kind, string? AppId = null, ControlExpectation? Expect = null, string? Action = null, string? Value = null, string? Name = null);
+public sealed record ScheduleAction(
+    string Kind, string? AppId = null, ControlExpectation? Expect = null, string? Action = null, string? Value = null, string? Name = null,
+    IReadOnlyList<string>? Mods = null, int? Amount = null)
+{
+    public bool IsInput => Kind is "type" or "key" or "click" or "scroll";
+}
 
 public sealed record ScheduleRequest(string? Label, ScheduleTrigger Trigger, ScheduleAction Action);
 
@@ -32,6 +40,7 @@ public static class ScheduleRules
     public const int MinEverySeconds = 10;
     public const int MaxLabel = 80;
     public const int MaxValue = 10_000;
+    public const int MaxScrollNotches = 50;
 
     public static readonly IReadOnlyDictionary<string, Capability> SystemActions = new Dictionary<string, Capability>
     {
@@ -68,6 +77,10 @@ public static class ScheduleRules
             "control" => null,
             "launch" => string.IsNullOrEmpty(a.AppId) ? "bad-action" : null,
             "system" => a.Name is not null && SystemActions.ContainsKey(a.Name) ? null : "bad-action",
+            "type" => a.Value is { Length: > 0 and <= MaxValue } ? null : "bad-action",
+            "key" => a.Name is { Length: > 0 and <= 20 } && a.Mods is null or { Count: <= 4 } ? null : "bad-action",
+            "click" => a.Name is "left" or "right" or "middle" && a.Action is "click" or "double" ? null : "bad-action",
+            "scroll" => a.Action is "up" or "down" && a.Amount is >= 1 and <= MaxScrollNotches ? null : "bad-action",
             _ => "bad-action",
         };
     }
@@ -77,6 +90,7 @@ public static class ScheduleRules
     {
         "control" or "launch" => action.AppId is not null && allowlist.App(action.AppId) is not null,
         "system" => action.Name is not null && SystemActions.TryGetValue(action.Name, out var c) && allowlist.IsAllowed(c),
+        _ when action.IsInput => allowlist.IsAllowed(Capability.RemoteInput),
         _ => false,
     };
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { countdown, describeTrigger, duration, scheduleStatus, type Schedule } from '../lib/api/schedules'
 import type { Control } from '../lib/api/windows'
-import { buildTrigger, scheduleFor, upcoming } from './schedule-logic'
+import { buildTrigger, inputLabel, inputProblem, scheduleFor, upcoming } from './schedule-logic'
 
 const base: Schedule = {
   id: 's1', label: 'Lock the laptop', trigger: { kind: 'delay', seconds: 60 }, action: { kind: 'system', name: 'lock' },
@@ -80,5 +80,23 @@ describe('scheduleFor', () => {
     })
     expect(scheduleFor(control({ actions: ['expand', 'collapse'], expanded: true }), 'a', 'A').action).toMatchObject({ action: 'collapse' })
     expect(scheduleFor(control({ type: 'Edit', name: 'Prompt', actions: ['set-value'], value: 'hi' }), 'a', 'A').action).toMatchObject({ action: 'set-value', value: 'hi' })
+  })
+})
+
+describe('keyboard and mouse schedules', () => {
+  it('labels say what happens, never the typed text', () => {
+    expect(inputLabel({ kind: 'type', value: 'secret 😀' })).toBe('Type 8 characters')
+    expect(inputLabel({ kind: 'key', name: 'c', mods: ['ctrl', 'shift'] })).toBe('Press Ctrl+Shift+C')
+    expect(inputLabel({ kind: 'key', name: 'ArrowLeft' })).toBe('Press ←')
+    expect(inputLabel({ kind: 'click', name: 'left', action: 'click' })).toBe('Click at the pointer')
+    expect(inputLabel({ kind: 'click', name: 'right', action: 'double' })).toBe('Double-right-click at the pointer')
+    expect(inputLabel({ kind: 'scroll', action: 'down', amount: 1 })).toBe('Scroll down 1 notch')
+  })
+
+  it('says what is missing', () => {
+    expect(inputProblem({ kind: 'type', value: '' })).toBe('Type the text to send.')
+    expect(inputProblem({ kind: 'key', name: '' })).toBe('Choose a key.')
+    expect(inputProblem({ kind: 'scroll', action: 'up', amount: 0 })).toMatch(/notches/)
+    expect(inputProblem({ kind: 'click', name: 'middle', action: 'click' })).toBeNull()
   })
 })

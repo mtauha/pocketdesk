@@ -1,6 +1,8 @@
 using Connector.Core.Allowlist;
 using Connector.Core.Audit;
 using Connector.Core.Hosting;
+using Connector.Core.Input;
+using Connector.Core.Locking;
 using Connector.Core.Machine;
 using Connector.Core.Power;
 using Connector.Core.Windows;
@@ -15,7 +17,8 @@ namespace Connector.Core.Schedules;
 /// </summary>
 public sealed class ScheduleRunner(
     ScheduleStore store, AllowlistStore allowlist, RunningApps running, IWindowAutomation uia, ISystemActions system,
-    KeepAwake keepAwake, RemoteAccessState remote, AuditLog audit, TimeProvider time) : BackgroundService
+    KeepAwake keepAwake, RemoteAccessState remote, AuditLog audit, TimeProvider time, IInputInjector input, LockMonitor locks)
+    : BackgroundService
 {
     /// <summary>Clock times are the laptop's. Tests pin a zone.</summary>
     public static TimeZoneInfo Zone { get; set; } = TimeZoneInfo.Local;
@@ -55,6 +58,7 @@ public sealed class ScheduleRunner(
         if (remote.IsPaused) return ("skipped: remote access paused", false);
         if (!allowlist.IsAllowed(Capability.Schedules)) return ("skipped: schedules are turned off", false);
         if (!ScheduleRules.Allowed(s.Action, allowlist)) return ("skipped: no longer allowed", false);
+        if (s.Action.IsInput && locks.IsLocked) return ("skipped: the laptop is locked", false); // input can't reach the lock screen
         try
         {
             return (Execute(s.Action), true);
@@ -70,6 +74,7 @@ public sealed class ScheduleRunner(
         "control" => PressControl(action),
         "launch" => allowlist.App(action.AppId!) is { } app && WindowEndpoints.Launch(app.Identity) ? "ok" : "fail: couldn't open the app",
         "system" => RunSystem(action.Name!),
+        _ when action.IsInput => input.ForegroundIsElevated() ? "fail: an admin window is in front" : InputScheduling.Run(action, input),
         _ => "fail: unknown action",
     };
 

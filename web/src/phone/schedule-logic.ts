@@ -1,4 +1,7 @@
-import { MAX_SECONDS, MIN_EVERY_SECONDS, type Schedule, type ScheduleAction, type ScheduleTrigger } from '../lib/api/schedules'
+import {
+  MAX_SCROLL_NOTCHES, MAX_SECONDS, MAX_TEXT, MIN_EVERY_SECONDS,
+  type InputScheduleAction, type Schedule, type ScheduleAction, type ScheduleTrigger,
+} from '../lib/api/schedules'
 import type { Control, ControlAction } from '../lib/api/windows'
 
 /** Pure scheduling helpers for the phone screens (tested on their own). */
@@ -42,5 +45,58 @@ export function scheduleFor(c: Control, appId: string, appName: string): { label
   return {
     label: `${verb} “${c.name}” in ${appName}`.slice(0, 80),
     action: { kind: 'control', appId, expect: { type: c.type, name: c.name, ancestorPath: c.ancestorPath }, action, value: action === 'set-value' ? c.value ?? '' : null },
+  }
+}
+
+// ---- keyboard and mouse (r5.1) ---------------------------------------------------------------------------
+
+/** Keys the agent accepts by name (mirrors `InputKeys` on the laptop); any single character also works. */
+export const NAMED_KEYS: { name: string; label: string }[] = [
+  { name: 'Enter', label: 'Enter' }, { name: 'Escape', label: 'Esc' }, { name: 'Tab', label: 'Tab' },
+  { name: 'Backspace', label: 'Backspace' }, { name: 'Delete', label: 'Delete' }, { name: 'Space', label: 'Space' },
+  { name: 'ArrowUp', label: '↑' }, { name: 'ArrowDown', label: '↓' }, { name: 'ArrowLeft', label: '←' }, { name: 'ArrowRight', label: '→' },
+  { name: 'Home', label: 'Home' }, { name: 'End', label: 'End' }, { name: 'PageUp', label: 'Page Up' }, { name: 'PageDown', label: 'Page Down' },
+  { name: 'Win', label: 'Windows key' }, { name: 'PrintScreen', label: 'Print Screen' },
+  { name: 'MediaPlayPause', label: 'Play / pause' }, { name: 'MediaNext', label: 'Next track' }, { name: 'MediaPrevious', label: 'Previous track' },
+  { name: 'VolumeUp', label: 'Volume up' }, { name: 'VolumeDown', label: 'Volume down' }, { name: 'VolumeMute', label: 'Mute' },
+  ...Array.from({ length: 12 }, (_, i) => ({ name: `F${i + 1}`, label: `F${i + 1}` })),
+]
+
+const modLabels = { ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift', win: 'Win' } as const
+
+/** Starting point for each kind on the Schedules screen. */
+export const inputDrafts: { label: string; action: InputScheduleAction }[] = [
+  { label: 'Type text', action: { kind: 'type', value: '' } },
+  { label: 'Press keys', action: { kind: 'key', name: 'Enter', mods: [] } },
+  { label: 'Click', action: { kind: 'click', name: 'left', action: 'click' } },
+  { label: 'Scroll', action: { kind: 'scroll', action: 'down', amount: 3 } },
+]
+
+/** A label for the list and the audit log. Typed text is never put in it. */
+export function inputLabel(a: InputScheduleAction): string {
+  switch (a.kind) {
+    case 'type': {
+      const n = [...a.value].length
+      return `Type ${n} character${n === 1 ? '' : 's'}`
+    }
+    case 'key': {
+      const key = NAMED_KEYS.find((k) => k.name === a.name)?.label ?? a.name.toUpperCase()
+      return `Press ${[...(a.mods ?? []).map((m) => modLabels[m]), key].join('+')}`
+    }
+    case 'click': {
+      const words = `${a.action === 'double' ? 'double-' : ''}${a.name === 'left' ? '' : `${a.name}-`}click at the pointer`
+      return words[0]!.toUpperCase() + words.slice(1)
+    }
+    case 'scroll': return `Scroll ${a.action} ${a.amount} notch${a.amount === 1 ? '' : 'es'}`
+  }
+}
+
+/** Why the input action can't be scheduled yet, or null. */
+export function inputProblem(a: InputScheduleAction): string | null {
+  switch (a.kind) {
+    case 'type': return a.value.length === 0 ? 'Type the text to send.' : a.value.length > MAX_TEXT ? 'That’s too long.' : null
+    case 'key': return a.name.length === 0 ? 'Choose a key.' : null
+    case 'click': return null
+    case 'scroll': return Number.isInteger(a.amount) && a.amount >= 1 && a.amount <= MAX_SCROLL_NOTCHES ? null : `1 to ${MAX_SCROLL_NOTCHES} notches.`
   }
 }

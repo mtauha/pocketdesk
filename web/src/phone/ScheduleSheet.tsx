@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { createSchedule, duration, type ScheduleAction } from '../lib/api/schedules'
+import { createSchedule, duration, isInputAction, type InputScheduleAction, type ScheduleAction } from '../lib/api/schedules'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
 import { Switch } from '../ui/Switch'
-import { buildTrigger, type Mode } from './schedule-logic'
+import { InputActionEditor } from './InputActionEditor'
+import { buildTrigger, inputLabel, inputProblem, type Mode } from './schedule-logic'
 
 const modes: { id: Mode; label: string }[] = [
   { id: 'delay', label: 'After' },
@@ -28,14 +29,20 @@ export function ScheduleSheet({ label, action, onDone, onCancel }: {
   const [error, setError] = useState('')
   const setsText = action.kind === 'control' && action.action === 'set-value'
   const [text, setText] = useState(action.kind === 'control' ? action.value ?? '' : '')
+  // Keyboard and mouse actions are edited here; their label follows what they do (never the typed text).
+  const [input, setInput] = useState<InputScheduleAction | null>(isInputAction(action) ? action : null)
+  const title = input ? inputLabel(input) : label
+  const what = input ? inputProblem(input) : null
   const trigger = buildTrigger(mode, h, m, s, time, daily)
+  const problem = what ?? (typeof trigger === 'string' ? trigger : null)
 
   async function save() {
-    if (typeof trigger === 'string') return
+    if (typeof trigger === 'string' || what) return
     setBusy(true)
     setError('')
     try {
-      await createSchedule(label, trigger, setsText && action.kind === 'control' ? { ...action, value: text } : action)
+      const final = input ?? (setsText && action.kind === 'control' ? { ...action, value: text } : action)
+      await createSchedule(title, trigger, final)
       onDone(trigger.kind === 'every' ? `Scheduled every ${duration(trigger.seconds)}.` : 'Scheduled.')
     } catch (e) {
       setError(e instanceof Error && e.name === 'NotAllowedError' ? 'Face ID was cancelled.' : 'Couldn’t schedule that. Try again.')
@@ -47,7 +54,9 @@ export function ScheduleSheet({ label, action, onDone, onCancel }: {
   return (
     <Sheet labelledBy="schedule-title" onDismiss={onCancel}>
       <h2 id="schedule-title" className="text-center text-lg font-semibold">Schedule</h2>
-      <p className="mt-1 mb-4 text-center text-[15px] text-muted [overflow-wrap:anywhere]">{label}</p>
+      <p className="mt-1 mb-4 text-center text-[15px] text-muted [overflow-wrap:anywhere]">{title}</p>
+
+      {input && <InputActionEditor action={input} onChange={setInput} />}
 
       {setsText && (
         <label className="mb-4 block text-xs text-muted">
@@ -112,12 +121,12 @@ export function ScheduleSheet({ label, action, onDone, onCancel }: {
         </div>
       )}
 
-      {(error || typeof trigger === 'string') && (
-        <p role="status" className={`mt-3 text-center text-sm ${error ? 'text-danger' : 'text-muted'}`}>{error || (trigger as string)}</p>
+      {(error || problem) && (
+        <p role="status" className={`mt-3 text-center text-sm ${error ? 'text-danger' : 'text-muted'}`}>{error || problem}</p>
       )}
 
       <div className="mt-5 space-y-2.5">
-        <Button disabled={busy || typeof trigger === 'string'} onClick={() => void save()}>{busy ? 'Waiting for Face ID…' : 'Schedule with Face ID'}</Button>
+        <Button disabled={busy || problem !== null} onClick={() => void save()}>{busy ? 'Waiting for Face ID…' : 'Schedule with Face ID'}</Button>
         <Button variant="secondary" className="border-transparent" onClick={onCancel}>Cancel</Button>
       </div>
       <p className="mt-3 text-center text-xs text-muted">The laptop runs it, even while your iPhone is locked or away.</p>
