@@ -3,13 +3,14 @@ import { useEffect } from 'react'
 import { ApiError, SIGNED_OUT_EVENT } from './client'
 import type { FileListing } from './files'
 import type { PhoneApp, PhoneFolder, PhoneSystem } from './phone'
+import type { Schedule } from './schedules'
 
 /**
  * Push sync (SPEC r4.2). One WebSocket to `/api/sync`; the laptop sends the phone's lists itself — on connect and
  * right after any change — and the phone writes them straight into its cache. Messages on one socket arrive in
  * order, so the screen always ends on the laptop's latest state. Nothing is fetched, so nothing renews the session.
  */
-export interface SyncState { t: 'state'; seq: number; apps?: PhoneApp[]; folders?: PhoneFolder[]; system?: PhoneSystem }
+export interface SyncState { t: 'state'; seq: number; apps?: PhoneApp[]; folders?: PhoneFolder[]; system?: PhoneSystem; schedules?: Schedule[] }
 
 const gone = (query: Query) =>
   query.setState({ status: 'error', data: undefined, error: new ApiError(404, 'Removed on the laptop', 'not-found'), fetchStatus: 'idle' })
@@ -39,6 +40,7 @@ export function applyState(client: QueryClient, state: SyncState) {
     }
   }
   if (state.system) client.setQueryData(['system'], state.system)
+  if (state.schedules) client.setQueryData(['schedules'], state.schedules)
 }
 
 const RETRY_MS = [1000, 2000, 5000, 10_000, 15_000]

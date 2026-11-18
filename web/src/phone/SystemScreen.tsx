@@ -91,16 +91,27 @@ export function SystemScreen({ onLock }: { onLock: () => void }) {
         )}
       </Group>
 
-      {can('remote-input') && (
+      {(can('remote-input') || can('schedules')) && (
         <Section title="Control">
-          <ActionRow
-            label="Mouse & keyboard"
-            note="Use your iPhone as the laptop’s trackpad and keyboard."
-            faceId
-            busy={false}
-            disabled={busy !== ''}
-            onClick={() => navigate('/system/input')}
-          />
+          {can('remote-input') && (
+            <ActionRow
+              label="Mouse & keyboard"
+              note="Use your iPhone as the laptop’s trackpad and keyboard."
+              faceId
+              busy={false}
+              disabled={busy !== ''}
+              onClick={() => navigate('/system/input')}
+            />
+          )}
+          {can('schedules') && (
+            <ActionRow
+              label="Schedules"
+              note="Run actions later or repeatedly — the laptop runs them."
+              busy={false}
+              disabled={busy !== ''}
+              onClick={() => navigate('/system/schedules')}
+            />
+          )}
         </Section>
       )}
 

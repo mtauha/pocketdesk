@@ -105,4 +105,14 @@
 - 313 agent + 67 web tests.
 - To check on the iPhone: pointer speed feel (`accelerate` in `web/src/phone/trackpad.ts`), scroll speed (`SCROLL_GAIN`), that `tailscale serve` passes the WebSocket through, typing with autocorrect/dictation, Backspace on an empty field.
 
+## M12 schedules (SPEC amendment r5) — built, not yet tried on the iPhone
+- [x] Capability `schedules` (off by default → 404 before Face ID); each run also needs its action's own permission, re-checked at run time
+- [x] Triggers: after a delay, at a clock time (once / every day, laptop time), every interval (≥ 10 s); ≤ 7 days; ≤ 50 schedules
+- [x] Actions: app control (found again by type + name + position, fail closed), open app, lock / sleep / restart / shut down / keep awake on/off
+- [x] Runner = Connector's own 1 s timer (no Task Scheduler); > 60 s late = missed, never run late; `every` never bursts; skipped while paused
+- [x] Face ID to create and to resume; pause / delete without; revoking the phone pauses all; audit `schedule.*` (set-value text never logged)
+- [x] Phone: System → Schedules (live list via `WS /api/sync`, manage sheet), Schedule mode on app controls, After / At / Every sheet
+- [x] In-app "island": black pill at the top 15 s before a run with the countdown; tap to see the task, time left, Pause. (The real Dynamic Island needs a native app.)
+- 364 agent + 91 web tests.
+
 ## M3+ — broken down when M2 lands

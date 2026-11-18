@@ -170,7 +170,8 @@ internal sealed class TrayContext : ApplicationContext
         if (answer != DialogResult.Yes) return;
         var removed = services.GetRequiredService<PasskeyStore>().DeleteAll();
         var ended = services.GetRequiredService<SessionStore>().RevokeAll();
-        _audit.Write("pairing.revoke", null, $"ok; passkeys removed: {removed}; sessions ended: {ended}");
+        var paused = services.GetRequiredService<Connector.Core.Schedules.ScheduleStore>().PauseAll(); // they were approved by that phone
+        _audit.Write("pairing.revoke", null, $"ok; passkeys removed: {removed}; sessions ended: {ended}; schedules paused: {paused}");
         _icon.ShowBalloonTip(4000, "Connector", "Phone removed. Delete the old passkey from your iPhone's Passwords app.", ToolTipIcon.Info);
     }
 

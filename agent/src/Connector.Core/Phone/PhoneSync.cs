@@ -6,6 +6,7 @@ using Connector.Core.Auth;
 using Connector.Core.Hosting;
 using Connector.Core.Locking;
 using Connector.Core.Power;
+using Connector.Core.Schedules;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -29,13 +30,13 @@ public static class PhoneSyncEndpoints
 /// socket closes with reason <c>session-ended</c> or <c>paused</c>.
 /// </summary>
 public sealed class PhoneSync(AllowlistStore allowlist, RunningApps running, LockMonitor locks, KeepAwake keepAwake,
-    SessionStore sessions, RemoteAccessState remote)
+    SessionStore sessions, RemoteAccessState remote, ScheduleStore schedules)
 {
     /// <summary>How often the session and pause state are re-checked.</summary>
     public static TimeSpan CheckInterval { get; set; } = TimeSpan.FromSeconds(5);
 
     [Flags]
-    private enum Part { None = 0, Apps = 1, Folders = 2, System = 4, All = Apps | Folders | System }
+    private enum Part { None = 0, Apps = 1, Folders = 2, System = 4, Schedules = 8, All = Apps | Folders | System | Schedules }
 
     public async Task<IResult> RunAsync(HttpContext http)
     {
@@ -48,8 +49,10 @@ public sealed class PhoneSync(AllowlistStore allowlist, RunningApps running, Loc
         var changes = Channel.CreateUnbounded<Part>();
         void OnAllowlist() => changes.Writer.TryWrite(Part.All);
         void OnLock(bool _) => changes.Writer.TryWrite(Part.System);
+        void OnSchedules() => changes.Writer.TryWrite(Part.Schedules);
         allowlist.Changed += OnAllowlist;
         locks.Changed += OnLock;
+        schedules.Changed += OnSchedules;
         changes.Writer.TryWrite(Part.All); // the full picture first
 
         string? reason = null;
@@ -66,6 +69,7 @@ public sealed class PhoneSync(AllowlistStore allowlist, RunningApps running, Loc
         {
             allowlist.Changed -= OnAllowlist;
             locks.Changed -= OnLock;
+            schedules.Changed -= OnSchedules;
         }
 
         if (socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
@@ -89,6 +93,8 @@ public sealed class PhoneSync(AllowlistStore allowlist, RunningApps running, Loc
             if (parts.HasFlag(Part.Apps)) message["apps"] = PhoneViews.Apps(allowlist, running);
             if (parts.HasFlag(Part.Folders)) message["folders"] = PhoneViews.Folders(allowlist);
             if (parts.HasFlag(Part.System)) message["system"] = PhoneViews.System(allowlist, locks, keepAwake);
+            // Schedules only exist for the phone while the capability is on (otherwise they're 404 too).
+            if (parts.HasFlag(Part.Schedules)) message["schedules"] = allowlist.IsAllowed(Capability.Schedules) ? schedules.All() : [];
             var bytes = JsonSerializer.SerializeToUtf8Bytes(message, JsonSerializerOptions.Web);
             await socket.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, ct);
         }

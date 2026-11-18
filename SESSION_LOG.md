@@ -71,13 +71,14 @@ SPEC amendment r4 adds module `input`; details in SPEC › `input` and `tasks/to
   - `Files/`: `PathGuard` lexical + final-path checks; `IRecycleBin`, which never nukes.
   - `Auth/`: includes `SessionExpirySweeper`, every 30 s.
   - `Storage/DataLocation`: startup refusal on redirected data folder + `PRAGMA quick_check` (damaged → offer fresh start, files renamed `connector.db.damaged-…`, never deleted).
+  - `Schedules/`: `ScheduleStore` (SQLite v5), `ScheduleRules` / `ScheduleClock` (pure), `ScheduleRunner` (hosted 1 s timer; `RunDue()`), `ScheduleEndpoints`.
   - `Input/`: `InputController` (message → events), `IInputInjector` (`SendInput`), `InputSessions` (tickets, one lease), `InputConnection` (WebSocket loop).
   - Others: `Allowlist/`, `Settings/` (WebView2 JSON-RPC bridge, no admin HTTP), `Phone/`, `Status/`.
 - **Capabilities** gate system actions: off returns 404, checked before step-up (`RequireCapability`).
 - **Web** (`web/`): React 19 + TS strict + Vite 8 + Tailwind v4 + vite-plugin-pwa + TanStack Query.
   - Builds into `agent/src/Connector.Agent/wwwroot`.
   - `isDesktop` → settings UI inside WebView2; otherwise the phone UI.
-  - Phone routes: `/apps`, `/apps/{id}`, `/files`, `/files/{root}/{path…}`, `/system`, `/system/input` (full screen, no tab bar). Navigation API router with view transitions.
+  - Phone routes: `/apps`, `/apps/{id}`, `/files`, `/files/{root}/{path…}`, `/system`, `/system/input` (full screen, no tab bar), `/system/schedules`. Navigation API router with view transitions.
   - Shared `ui/Sheet`, `ui/Button`, `ui/Switch`.
 
 ## How to build, run, deploy

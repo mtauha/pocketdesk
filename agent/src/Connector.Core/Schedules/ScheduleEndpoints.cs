@@ -1,0 +1,62 @@
+using Connector.Core.Allowlist;
+using Connector.Core.Audit;
+using Connector.Core.Auth;
+using Connector.Core.Machine;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace Connector.Core.Schedules;
+
+/// <summary>Phone-side management of schedules (SPEC › schedules). Creating and resuming need Face ID; pausing and deleting only take power away.</summary>
+public static class ScheduleEndpoints
+{
+    public static RouteGroupBuilder MapSchedules(this RouteGroupBuilder api)
+    {
+        var g = api.MapGroup("/schedules");
+
+        g.MapGet("/", (ScheduleStore store) => store.All()).RequireCapability(Capability.Schedules);
+
+        g.MapPost("/", (ScheduleRequest body, HttpContext http, ScheduleStore store, AllowlistStore allowlist, AuditLog audit, TimeProvider time) =>
+        {
+            if (ScheduleRules.Invalid(body) is { } error) return Results.Json(new { error }, statusCode: StatusCodes.Status400BadRequest);
+            if (!ScheduleRules.Allowed(body.Action, allowlist)) return Results.NotFound(); // same as the action's own endpoint
+            if (store.Count() >= ScheduleRules.MaxSchedules) return Results.Json(new { error = "too-many" }, statusCode: StatusCodes.Status409Conflict);
+            var now = time.GetUtcNow();
+            var label = string.IsNullOrWhiteSpace(body.Label) ? "Schedule" : body.Label.Trim();
+            var schedule = store.Add(label, body.Trigger, body.Action, now, ScheduleClock.First(body.Trigger, now, ScheduleRunner.Zone));
+            audit.Write("schedule.create", label, "ok", SessionId(http));
+            return Results.Json(schedule);
+        }).RequireCapability(Capability.Schedules).RequireStepUp();
+
+        g.MapPost("/{id}/pause", (string id, HttpContext http, ScheduleStore store, AuditLog audit) =>
+        {
+            if (store.Find(id) is not { } s) return Results.NotFound();
+            store.Pause(id);
+            audit.Write("schedule.pause", s.Label, "ok", SessionId(http));
+            return Results.Json(new { ok = true });
+        }).RequireCapability(Capability.Schedules);
+
+        // Resuming switches unattended runs back on, so it needs the same approval as creating.
+        g.MapPost("/{id}/resume", (string id, HttpContext http, ScheduleStore store, AllowlistStore allowlist, AuditLog audit, TimeProvider time) =>
+        {
+            if (store.Find(id) is not { } s) return Results.NotFound();
+            if (!ScheduleRules.Allowed(s.Action, allowlist)) return Results.Json(new { error = "not-allowed" }, statusCode: StatusCodes.Status409Conflict);
+            store.Resume(id, ScheduleClock.First(s.Trigger, time.GetUtcNow(), ScheduleRunner.Zone));
+            audit.Write("schedule.resume", s.Label, "ok", SessionId(http));
+            return Results.Json(new { ok = true });
+        }).RequireCapability(Capability.Schedules).RequireStepUp();
+
+        g.MapPost("/{id}/delete", (string id, HttpContext http, ScheduleStore store, AuditLog audit) =>
+        {
+            if (store.Find(id) is not { } s) return Results.NotFound();
+            store.Delete(id);
+            audit.Write("schedule.delete", s.Label, "ok", SessionId(http));
+            return Results.Json(new { ok = true });
+        }).RequireCapability(Capability.Schedules);
+
+        return api;
+    }
+
+    private static string? SessionId(HttpContext http) => SessionMiddleware.Current(http)?.Id;
+}

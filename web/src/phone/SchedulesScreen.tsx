@@ -1,0 +1,130 @@
+import { useState } from 'react'
+import { useApps, useSystem } from '../lib/api/phone'
+import {
+  deleteSchedule, describeTrigger, pauseSchedule, resumeSchedule, scheduleStatus, systemActionCapability, systemActionLabels, useSchedules,
+  type Schedule, type ScheduleAction, type SystemActionName,
+} from '../lib/api/schedules'
+import { useNow } from '../lib/use-now'
+import { Button } from '../ui/Button'
+import { Sheet } from '../ui/Sheet'
+import { ScheduleSheet } from './ScheduleSheet'
+import { ScreenHeader } from './ScreenHeader'
+import { Badge, Group, Row } from './screens'
+
+type Notice = { tone: 'ok' | 'warn'; text: string } | null
+
+/** Everything scheduled on the laptop, live (pushed over the sync socket), plus new system / open-app schedules. */
+export function SchedulesScreen() {
+  const system = useSystem()
+  const allowed = system.data?.capabilities.schedules === true
+  const schedules = useSchedules(allowed)
+  const apps = useApps()
+  const now = useNow(1000, (schedules.data ?? []).some((s) => s.enabled))
+  const [open, setOpen] = useState<Schedule | null>(null)
+  const [creating, setCreating] = useState<{ label: string; action: ScheduleAction } | null>(null)
+  const [notice, setNotice] = useState<Notice>(null)
+
+  const can = (name: string) => system.data?.capabilities[name] === true
+  const systemActions = (Object.keys(systemActionLabels) as SystemActionName[]).filter((n) => can(systemActionCapability[n]))
+
+  return (
+    <>
+      <ScreenHeader title="Schedules" back={{ label: 'System', path: '/system' }} />
+
+      {notice && (
+        <p role="status" className={`mb-4 rounded-xl px-4 py-2.5 text-sm ${notice.tone === 'ok' ? 'bg-ok/15 text-ok' : 'bg-danger/15 text-danger'}`}>{notice.text}</p>
+      )}
+
+      {system.data && !allowed && (
+        <Group footer="Turn on Schedules in Connector settings on the laptop.">
+          <p className="px-4 py-6 text-center text-muted">Schedules aren’t allowed.</p>
+        </Group>
+      )}
+
+      {allowed && (
+        <>
+          <Group footer="The laptop runs these, even while your iPhone is locked or away. Times are the laptop’s.">
+            {schedules.isPending && <p className="px-4 py-6 text-center text-muted">Loading…</p>}
+            {schedules.data?.length === 0 && <p className="px-4 py-6 text-center text-muted">Nothing scheduled.</p>}
+            {schedules.data?.map((s) => (
+              <Row key={s.id} chevron onClick={() => setOpen(s)}>
+                <div className="flex items-center gap-2">
+                  <p className="min-w-0 truncate text-[17px] font-medium">{s.label}</p>
+                  {!s.enabled && s.nextRun && <Badge>Paused</Badge>}
+                </div>
+                <p className="mt-0.5 truncate text-sm text-muted">{describeTrigger(s.trigger)} · <span className="tabular-nums">{scheduleStatus(s, now)}</span></p>
+              </Row>
+            ))}
+          </Group>
+
+          <h2 className="mb-1.5 px-4 text-xs font-medium tracking-wide text-muted uppercase">New schedule</h2>
+          <Group footer="To schedule a button in an app, open the app and tap Schedule above its controls.">
+            {systemActions.map((n) => (
+              <Row key={n} chevron onClick={() => setCreating({ label: systemActionLabels[n], action: { kind: 'system', name: n } })}>
+                <p className="text-[17px]">{systemActionLabels[n]}</p>
+              </Row>
+            ))}
+            {apps.data?.map((a) => (
+              <Row key={a.id} chevron onClick={() => setCreating({ label: `Open ${a.name}`, action: { kind: 'launch', appId: a.id } })}>
+                <p className="text-[17px]">Open {a.name}</p>
+              </Row>
+            ))}
+            {systemActions.length === 0 && apps.data?.length === 0 && <p className="px-4 py-4 text-muted">Nothing is allowed that could be scheduled.</p>}
+          </Group>
+        </>
+      )}
+
+      {creating && (
+        <ScheduleSheet
+          label={creating.label}
+          action={creating.action}
+          onCancel={() => setCreating(null)}
+          onDone={(text) => { setCreating(null); setNotice({ tone: 'ok', text }) }}
+        />
+      )}
+      {open && <ManageSheet schedule={schedules.data?.find((s) => s.id === open.id) ?? open} now={now} onClose={() => setOpen(null)} onNotice={setNotice} />}
+    </>
+  )
+}
+
+function ManageSheet({ schedule: s, now, onClose, onNotice }: { schedule: Schedule; now: number; onClose: () => void; onNotice: (n: Notice) => void }) {
+  const [busy, setBusy] = useState('')
+  const paused = !s.enabled && s.nextRun !== null
+  const finished = !s.enabled && s.nextRun === null
+
+  async function run(label: string, work: () => Promise<unknown>, done: string) {
+    setBusy(label)
+    try {
+      await work()
+      onNotice({ tone: 'ok', text: done })
+      onClose()
+    } catch (e) {
+      onNotice({ tone: 'warn', text: e instanceof Error && e.name === 'NotAllowedError' ? 'Face ID was cancelled.' : 'That didn’t work. Try again.' })
+      setBusy('')
+    }
+  }
+
+  return (
+    <Sheet labelledBy="manage-title" onDismiss={onClose}>
+      <h2 id="manage-title" className="text-center text-lg font-semibold [overflow-wrap:anywhere]">{s.label}</h2>
+      <p className="mt-1 text-center text-[15px] text-muted">{describeTrigger(s.trigger)}</p>
+      <p className="mt-1 mb-5 text-center text-[15px] tabular-nums">{scheduleStatus(s, now)}</p>
+      {s.lastRun && (
+        <p className="mb-4 text-center text-xs text-muted">
+          Last: {new Date(s.lastRun).toLocaleString()} — {s.lastResult} · ran {s.runs} {s.runs === 1 ? 'time' : 'times'}
+        </p>
+      )}
+      <div className="space-y-2.5">
+        {!finished && (paused ? (
+          <Button disabled={busy !== ''} onClick={() => void run('resume', () => resumeSchedule(s.id), 'Resumed.')}>
+            {busy === 'resume' ? 'Waiting for Face ID…' : 'Resume with Face ID'}
+          </Button>
+        ) : (
+          <Button variant="secondary" disabled={busy !== ''} onClick={() => void run('pause', () => pauseSchedule(s.id), 'Paused.')}>Pause</Button>
+        ))}
+        <Button variant="danger" disabled={busy !== ''} onClick={() => void run('delete', () => deleteSchedule(s.id), 'Deleted.')}>Delete</Button>
+        <Button variant="secondary" className="border-transparent" onClick={onClose}>Close</Button>
+      </div>
+    </Sheet>
+  )
+}

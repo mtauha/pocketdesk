@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest'
+import { countdown, describeTrigger, duration, scheduleStatus, type Schedule } from '../lib/api/schedules'
+import type { Control } from '../lib/api/windows'
+import { buildTrigger, scheduleFor, upcoming } from './schedule-logic'
+
+const base: Schedule = {
+  id: 's1', label: 'Lock the laptop', trigger: { kind: 'delay', seconds: 60 }, action: { kind: 'system', name: 'lock' },
+  enabled: true, created: '2026-11-18T12:00:00Z', nextRun: '2026-11-18T12:01:00Z', lastRun: null, lastResult: null, runs: 0,
+}
+const at = (iso: string) => Date.parse(iso)
+
+describe('buildTrigger', () => {
+  it('turns hours, minutes and seconds into one delay or interval', () => {
+    expect(buildTrigger('delay', '1', '30', '5', '', false)).toEqual({ kind: 'delay', seconds: 5405 })
+    expect(buildTrigger('every', '', '', '10', '', false)).toEqual({ kind: 'every', seconds: 10 })
+  })
+
+  it('explains what is missing instead of building a bad trigger', () => {
+    expect(buildTrigger('delay', '', '', '', '', false)).toBe('Set how long to wait.')
+    expect(buildTrigger('every', '', '', '5', '', false)).toMatch(/at least every 10 seconds/i)
+    expect(buildTrigger('delay', '200', '', '', '', false)).toBe('At most 7 days.')
+    expect(buildTrigger('at', '', '', '', '', false)).toBe('Pick a time.')
+  })
+
+  it('takes a clock time, once or every day', () => {
+    expect(buildTrigger('at', '', '', '', '18:30:15', true)).toEqual({ kind: 'at', time: '18:30:15', daily: true })
+    expect(buildTrigger('at', '', '', '', '07:05', false)).toEqual({ kind: 'at', time: '07:05', daily: false })
+  })
+})
+
+describe('words', () => {
+  it('durations and countdowns', () => {
+    expect(duration(5405)).toBe('1 h 30 min 5 s')
+    expect(duration(90061)).toBe('1 d 1 h 1 min 1 s')
+    expect(countdown(12.2)).toBe('0:13')
+    expect(countdown(3725)).toBe('1:02:05')
+  })
+
+  it('triggers', () => {
+    expect(describeTrigger({ kind: 'every', seconds: 600 })).toBe('Every 10 min')
+    expect(describeTrigger({ kind: 'at', time: '18:30', daily: true })).toBe('Every day at 18:30:00')
+    expect(describeTrigger({ kind: 'delay', seconds: 30 })).toBe('Once, 30 s after it was set')
+  })
+
+  it('status: counting down, paused, done, missed', () => {
+    expect(scheduleStatus(base, at('2026-11-18T12:00:48Z'))).toBe('Next in 0:12')
+    expect(scheduleStatus(base, at('2026-11-18T11:55:00Z'))).toBe('Next in 6 min')
+    expect(scheduleStatus({ ...base, enabled: false }, 0)).toBe('Paused')
+    expect(scheduleStatus({ ...base, enabled: false, nextRun: null, lastResult: 'ok' }, 0)).toBe('Done')
+    expect(scheduleStatus({ ...base, enabled: false, nextRun: null, lastResult: 'missed: the laptop was asleep or busy' }, 0)).toMatch(/^Missed/)
+    expect(scheduleStatus({ ...base, enabled: false, nextRun: null, lastResult: 'fail: control not on screen' }, 0)).toBe('Ended: control not on screen')
+  })
+})
+
+describe('upcoming', () => {
+  const now = at('2026-11-18T12:00:50Z')
+
+  it('shows the soonest run within the next 15 seconds', () => {
+    const later = { ...base, id: 's2', label: 'Sleep', nextRun: '2026-11-18T12:01:03Z' }
+    expect(upcoming([later, base], now)).toEqual({ schedule: base, ms: 10_000 })
+  })
+
+  it('stays hidden when nothing runs soon, or it is paused', () => {
+    expect(upcoming([base], at('2026-11-18T12:00:40Z'))).toBeNull()
+    expect(upcoming([{ ...base, enabled: false }], now)).toBeNull()
+    expect(upcoming(undefined, now)).toBeNull()
+  })
+})
+
+describe('scheduleFor', () => {
+  const control = (over: Partial<Control>): Control => ({
+    controlId: '1', type: 'Button', name: 'Clock out', ancestorPath: 'Main', actions: ['invoke'], enabled: true,
+    value: null, toggled: null, expanded: null, selected: null, ...over,
+  })
+
+  it('schedules exactly what a tap would do, matched by type, name and position', () => {
+    expect(scheduleFor(control({}), 'wf', 'Workfolio')).toEqual({
+      label: 'Press “Clock out” in Workfolio',
+      action: { kind: 'control', appId: 'wf', expect: { type: 'Button', name: 'Clock out', ancestorPath: 'Main' }, action: 'invoke', value: null },
+    })
+    expect(scheduleFor(control({ actions: ['expand', 'collapse'], expanded: true }), 'a', 'A').action).toMatchObject({ action: 'collapse' })
+    expect(scheduleFor(control({ type: 'Edit', name: 'Prompt', actions: ['set-value'], value: 'hi' }), 'a', 'A').action).toMatchObject({ action: 'set-value', value: 'hi' })
+  })
+})

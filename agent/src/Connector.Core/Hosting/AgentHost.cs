@@ -85,6 +85,9 @@ public static class AgentHost
         }
 
         builder.Services.AddSingleton<Connector.Core.Phone.PhoneSync>();
+        builder.Services.AddSingleton<Connector.Core.Schedules.ScheduleStore>();
+        builder.Services.AddSingleton<Connector.Core.Schedules.ScheduleRunner>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<Connector.Core.Schedules.ScheduleRunner>());
         builder.Services.AddSingleton<InputSessions>();
         builder.Services.AddSingleton<InputConnection>();
         if (!builder.Services.Any(s => s.ServiceType == typeof(IInputInjector)))
@@ -117,6 +120,7 @@ public static class AgentHost
         api.MapSystem();
         api.MapFiles();
         api.MapInput();
+        Connector.Core.Schedules.ScheduleEndpoints.MapSchedules(api);
         configureApi?.Invoke(api);
 
         // Unknown API paths are real 404s, never the app shell.

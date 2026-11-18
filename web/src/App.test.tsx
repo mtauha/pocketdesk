@@ -211,6 +211,50 @@ describe('System screen', () => {
     expect(touch.defaultPrevented).toBe(false) // iOS only turns an un-prevented touch into a click
   })
 
+  it('lists schedules and counts down in the island in the last 15 seconds', async () => {
+    const soon = new Date(Date.now() + 9_000).toISOString()
+    const schedules = [{
+      id: 's1', label: 'Lock the laptop', trigger: { kind: 'delay', seconds: 30 }, action: { kind: 'system', name: 'lock' },
+      enabled: true, created: soon, nextRun: soon, lastRun: null, lastResult: null, runs: 0,
+    }]
+    stubApi({
+      '/api/auth/session': signedIn,
+      '/api/system': system({ schedules: true, lock: true }),
+      '/api/schedules': () => json(schedules),
+      '/api/apps': () => json([]),
+    })
+    history.replaceState(null, '', '/system')
+    renderApp()
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Schedules/ }))
+
+    expect(await screen.findByRole('button', { name: /Lock the laptop.*Once, 30 s after it was set/ })).toBeInTheDocument()
+    const pill = await screen.findByRole('button', { name: /Scheduled action in \d+ seconds/ })
+    fireEvent.click(pill)
+    expect(screen.getByRole('button', { name: /Lock the laptop in \d+ seconds/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument()
+  })
+
+  it('offers system actions it may schedule, behind Face ID', async () => {
+    stubApi({
+      '/api/auth/session': signedIn,
+      '/api/system': system({ schedules: true, lock: true }),
+      '/api/schedules': () => json([]),
+      '/api/apps': () => json([]),
+    })
+    history.replaceState(null, '', '/system/schedules')
+    renderApp()
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Lock the laptop/ }))
+
+    expect(screen.getByRole('dialog')).toHaveTextContent('Lock the laptop')
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Schedule with Face ID' })).toBeEnabled()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('tab', { name: 'Every' }))
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Minutes'), { target: { value: '' } })
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Schedule with Face ID' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /^Shut down/ })).not.toBeInTheDocument()
+  })
+
   it('hides mouse & keyboard when not allowed', async () => {
     stubApi({ '/api/auth/session': signedIn, '/api/system': system({ lock: true }) })
     history.replaceState(null, '', '/system')

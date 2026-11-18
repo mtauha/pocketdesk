@@ -44,6 +44,7 @@ Window streaming/tap-through · Terminal · Processes · push notifications · ~
 | `system` | Lock, sleep, keep-awake, shutdown/restart, clipboard, (wake display) | `auth`, `allowlist` |
 | `files` | Browse, download, upload, delete (to Recycle Bin) within allowed folders | `auth`, `allowlist` |
 | `input` | Phone as trackpad and keyboard: WebSocket → `SendInput` (amendment r4) | `auth`, `allowlist` |
+| `schedules` | Delayed, clock-time and repeating actions, managed on the phone, run by the agent (amendment r5) | `windows`, `system` |
 
 **Build order:** `slice-0` → `agent-host` → `auth`, `allowlist` → `web-shell` → `windows` → `system` → `files`
 
@@ -174,6 +175,16 @@ Owner's request after v0.1. Effectively full control of the laptop, so it's gate
 - **On the laptop:** a tray notification when control starts, the tray tooltip says "phone is controlling" while active, and a tray item *Stop phone control*.
 - **Phone UX:** System → *Mouse & keyboard* opens a full-screen trackpad. One finger moves (with acceleration), tap = left click, two-finger tap = right click, two-finger drag = scroll, tap-then-hold = drag. Left/right buttons under the pad. *Keyboard* button focuses a hidden text field: iOS autocorrect, dictation and composition are handled by diffing the field, not by key events. A key row: Esc, Tab, one-shot Ctrl/Alt/Shift/Win, arrows, Del. The phone screen stays on (Wake Lock) while active. **Typed echo** (r4.1, owner's request — for when the laptop isn't in sight): a panel shows "Typing into <window>" and what the phone has sent as typing (text, Backspace applied, shortcuts and special keys as labels), last ~600 characters, in this screen's memory only — never stored, never sent back. It shows what was sent, not what the laptop displays.
 - **Out of scope:** screen preview/streaming (v0.2 window streaming), absolute pointing, multi-monitor awareness, typing on the lock screen.
+
+### `schedules` — run things later or repeatedly (amendment r5, 2026-11-18)
+Owner's request: perform any action shown in the app after a delay, at a clock time, or every interval. Owner's choice: **managed only from the phone, run by the laptop agent** (Connector's own timer, never Windows Task Scheduler), because an iPhone web app can't run in the background.
+- **Capability** `schedules` (off by default → every schedule endpoint is 404, checked before Face ID). Each schedule also needs its action's own permission (app allowlisted, or the system capability), checked when created **and again at every run**.
+- **Triggers** (laptop local time): `delay {seconds}` once, 1 s – 7 days · `at {time "HH:mm[:ss]", daily}` once at the next occurrence, optionally every day · `every {seconds}` 10 s – 7 days.
+- **Actions** — anything the phone can do on screen: `control {appId, expect {type, name, ancestorPath}, action, value?}` (an app control; found at run time by expectation across that app's windows, exactly one match or it fails closed, like a tap), `launch {appId}`, `system {name: lock | sleep | restart | shutdown | keep-awake-on | keep-awake-off}`. Typing and files are not schedulable.
+- **API:** `GET /api/schedules` · `POST /api/schedules` (Face ID, binds the whole schedule) · `POST /api/schedules/{id}/pause` · `POST /api/schedules/{id}/resume` (Face ID) · `POST /api/schedules/{id}/delete`. At most 50 schedules. Changes and runs are pushed over `WS /api/sync` as `schedules`.
+- **Running:** checked every second. Skipped (recorded, not run) while remote access is paused or when the permission is gone. A run more than 60 s late (laptop asleep) is **missed**, not run late: one-shot schedules end as missed; repeating ones move to their next time. `every` never catches up with a burst.
+- **Unattended by design:** runs need no phone session. Face ID at create/resume is the approval. Revoking the phone pauses every schedule.
+- **Audit:** `schedule.create / pause / resume / delete / run` with the label and result. A `set-value` text is stored with the schedule (it has to be typed later) but never logged.
 
 ---
 

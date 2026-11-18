@@ -257,6 +257,7 @@ const capabilityInfo: { name: string; label: string; note: string }[] = [
   { name: 'shutdown-restart', label: 'Shut down & restart', note: 'Asks for Face ID every time. Access returns only after you sign in on the laptop.' },
   { name: 'clipboard-read', label: 'Read clipboard', note: 'Asks for Face ID every time — the clipboard can hold passwords.' },
   { name: 'clipboard-write', label: 'Send to clipboard', note: 'Put text from your phone on the laptop clipboard.' },
+  { name: 'schedules', label: 'Schedules', note: 'Your phone can set actions to run later or repeatedly. The laptop runs them even while the phone is away; each needs Face ID when it’s set, and still needs its own permission here.' },
   { name: 'remote-input', label: 'Mouse & keyboard', note: 'Your phone becomes a trackpad and keyboard for this laptop — full control of whatever is on screen. Asks for Face ID each time it starts; the tray shows when it’s on.' },
 ]
 

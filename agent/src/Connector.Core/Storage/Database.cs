@@ -70,6 +70,21 @@ public sealed class Database
             created TEXT NOT NULL
         );
         """,
+        // v5: schedules (SPEC › schedules). Trigger and action are JSON.
+        """
+        CREATE TABLE schedules (
+            id          TEXT PRIMARY KEY,
+            label       TEXT NOT NULL,
+            trigger     TEXT NOT NULL,
+            action      TEXT NOT NULL,
+            enabled     INTEGER NOT NULL,
+            created     TEXT NOT NULL,
+            next_run    TEXT NULL,
+            last_run    TEXT NULL,
+            last_result TEXT NULL,
+            runs        INTEGER NOT NULL DEFAULT 0
+        );
+        """,
     ];
 
     private readonly string _connectionString;

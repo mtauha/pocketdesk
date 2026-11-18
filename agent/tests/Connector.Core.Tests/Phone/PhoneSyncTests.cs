@@ -87,6 +87,22 @@ public class PhoneSyncTests
     }
 
     [Fact]
+    public async Task Schedule_changes_are_pushed_only_while_schedules_are_allowed()
+    {
+        await using var agent = await TestAgent.StartAsync();
+        var store = agent.Service<Connector.Core.Schedules.ScheduleStore>();
+        using var socket = await ConnectAsync(agent, agent.SignInDirect());
+        Assert.Equal(0, (await NextAsync(socket))!.Value.GetProperty("schedules").GetArrayLength());
+
+        agent.Service<AllowlistStore>().SetCapability(Capability.Schedules, true);
+        await NextAsync(socket);
+        store.Add("Lock", new("delay", Seconds: 60), new("system", Name: "lock"), DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddMinutes(1));
+
+        var state = (await NextAsync(socket))!.Value;
+        Assert.Equal("Lock", state.GetProperty("schedules")[0].GetProperty("label").GetString());
+    }
+
+    [Fact]
     public async Task Locking_pushes_the_system_state()
     {
         await using var agent = await TestAgent.StartAsync();

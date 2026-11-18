@@ -1,0 +1,130 @@
+using System.Globalization;
+using Connector.Core.Allowlist;
+using Connector.Core.Windows;
+
+namespace Connector.Core.Schedules;
+
+/// <summary>
+/// When a schedule fires (SPEC › schedules). <c>delay</c>: once, <see cref="Seconds"/> after it was created ·
+/// <c>at</c>: once at the next <see cref="Time"/> (laptop local time), or every day when <see cref="Daily"/> ·
+/// <c>every</c>: repeatedly, every <see cref="Seconds"/>.
+/// </summary>
+public sealed record ScheduleTrigger(string Kind, int? Seconds = null, string? Time = null, bool Daily = false);
+
+/// <summary>
+/// What a schedule does. <c>control</c>: an app control (<see cref="AppId"/>, <see cref="Expect"/>,
+/// <see cref="Action"/>, optional <see cref="Value"/>) · <c>launch</c>: open <see cref="AppId"/> ·
+/// <c>system</c>: <see cref="Name"/> = lock | sleep | restart | shutdown | keep-awake-on | keep-awake-off.
+/// </summary>
+public sealed record ScheduleAction(string Kind, string? AppId = null, ControlExpectation? Expect = null, string? Action = null, string? Value = null, string? Name = null);
+
+public sealed record ScheduleRequest(string? Label, ScheduleTrigger Trigger, ScheduleAction Action);
+
+public sealed record Schedule(
+    string Id, string Label, ScheduleTrigger Trigger, ScheduleAction Action, bool Enabled, DateTimeOffset Created,
+    DateTimeOffset? NextRun, DateTimeOffset? LastRun, string? LastResult, int Runs);
+
+/// <summary>Checks a schedule before it is saved, and its permission again before every run.</summary>
+public static class ScheduleRules
+{
+    public const int MaxSchedules = 50;
+    public const int MaxSeconds = 7 * 24 * 3600;
+    public const int MinEverySeconds = 10;
+    public const int MaxLabel = 80;
+    public const int MaxValue = 10_000;
+
+    public static readonly IReadOnlyDictionary<string, Capability> SystemActions = new Dictionary<string, Capability>
+    {
+        ["lock"] = Capability.Lock,
+        ["sleep"] = Capability.Sleep,
+        ["restart"] = Capability.ShutdownRestart,
+        ["shutdown"] = Capability.ShutdownRestart,
+        ["keep-awake-on"] = Capability.KeepAwake,
+        ["keep-awake-off"] = Capability.KeepAwake,
+    };
+
+    /// <summary>Null when valid, else an error code for the phone.</summary>
+    public static string? Invalid(ScheduleRequest request)
+    {
+        if (request.Label is { Length: > MaxLabel }) return "bad-label";
+        var t = request.Trigger;
+        if (t is null) return "bad-trigger";
+        var triggerOk = t.Kind switch
+        {
+            "delay" => t.Seconds is >= 1 and <= MaxSeconds,
+            "every" => t.Seconds is >= MinEverySeconds and <= MaxSeconds,
+            "at" => ParseTime(t.Time) is not null,
+            _ => false,
+        };
+        if (!triggerOk) return "bad-trigger";
+
+        var a = request.Action;
+        if (a is null) return "bad-action";
+        return a.Kind switch
+        {
+            "control" when string.IsNullOrEmpty(a.AppId) || a.Expect is null || a.Action is null || !ControlActions.All.Contains(a.Action) => "bad-action",
+            "control" when a.Expect is { Type: null } or { Name: null } or { AncestorPath: null } => "bad-action",
+            "control" when a.Action == ControlActions.SetValue && (a.Value is null || a.Value.Length > MaxValue) => "bad-action",
+            "control" => null,
+            "launch" => string.IsNullOrEmpty(a.AppId) ? "bad-action" : null,
+            "system" => a.Name is not null && SystemActions.ContainsKey(a.Name) ? null : "bad-action",
+            _ => "bad-action",
+        };
+    }
+
+    /// <summary>Is the action still allowed right now? (App on the allowlist, or the system capability on.)</summary>
+    public static bool Allowed(ScheduleAction action, AllowlistStore allowlist) => action.Kind switch
+    {
+        "control" or "launch" => action.AppId is not null && allowlist.App(action.AppId) is not null,
+        "system" => action.Name is not null && SystemActions.TryGetValue(action.Name, out var c) && allowlist.IsAllowed(c),
+        _ => false,
+    };
+
+    public static TimeSpan? ParseTime(string? time) =>
+        time is not null && TimeSpan.TryParseExact(time, ["hh\\:mm\\:ss", "hh\\:mm"], CultureInfo.InvariantCulture, out var t) && t < TimeSpan.FromDays(1)
+            ? t
+            : null;
+}
+
+/// <summary>When schedules fire next. Clock times use the laptop's time zone.</summary>
+public static class ScheduleClock
+{
+    /// <summary>A run this late (laptop was asleep) is missed rather than run late.</summary>
+    public static readonly TimeSpan Grace = TimeSpan.FromSeconds(60);
+
+    public static DateTimeOffset First(ScheduleTrigger trigger, DateTimeOffset now, TimeZoneInfo zone) => trigger.Kind switch
+    {
+        "delay" or "every" => now.AddSeconds(trigger.Seconds!.Value),
+        _ => NextAt(ScheduleRules.ParseTime(trigger.Time)!.Value, now, zone),
+    };
+
+    /// <summary>After a run (or a missed run) that was due at <paramref name="due"/>: the next time, or null when done.</summary>
+    public static DateTimeOffset? After(ScheduleTrigger trigger, DateTimeOffset due, DateTimeOffset now, TimeZoneInfo zone)
+    {
+        switch (trigger.Kind)
+        {
+            case "every":
+                var next = due.AddSeconds(trigger.Seconds!.Value);
+                return next > now ? next : now.AddSeconds(trigger.Seconds!.Value); // never catch up in a burst
+            case "at" when trigger.Daily:
+                return NextAt(ScheduleRules.ParseTime(trigger.Time)!.Value, now > due ? now : due, zone);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>The next moment after <paramref name="after"/> when the local clock shows <paramref name="time"/>.</summary>
+    public static DateTimeOffset NextAt(TimeSpan time, DateTimeOffset after, TimeZoneInfo zone)
+    {
+        var local = TimeZoneInfo.ConvertTime(after, zone);
+        var date = local.Date;
+        for (var day = 0; day < 3; day++)
+        {
+            var wall = date.AddDays(day) + time;
+            if (zone.IsInvalidTime(wall)) wall = wall.AddHours(1); // skipped by a daylight-saving jump
+            var candidate = new DateTimeOffset(wall, zone.GetUtcOffset(wall));
+            if (candidate > after) return candidate;
+        }
+        throw new InvalidOperationException("No next occurrence.");
+    }
+}

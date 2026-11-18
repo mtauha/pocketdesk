@@ -31,6 +31,9 @@ public class AcceptanceTests
     [InlineData("PUT", "/api/clipboard")]
     [InlineData("POST", "/api/input/start")]
     [InlineData("GET", "/api/input/live")]
+    [InlineData("GET", "/api/schedules")]
+    [InlineData("POST", "/api/schedules")]
+    [InlineData("POST", "/api/schedules/x/delete")]
     public async Task Nothing_that_isnt_allowed_is_reachable(string method, string path)
     {
         await using var agent = await TestAgent.StartAsync();

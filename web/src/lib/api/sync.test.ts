@@ -21,6 +21,12 @@ describe('applyState', () => {
     expect(client.getQueryData(['system'])).toEqual({ locked: true, keepAwake: false, capabilities: {} })
   })
 
+  it('keeps the schedule list current', () => {
+    const client = new QueryClient()
+    applyState(client, { t: 'state', seq: 1, schedules: [] })
+    expect(client.getQueryData(['schedules'])).toEqual([])
+  })
+
   it('the last state wins, even when it flips back', () => {
     const client = new QueryClient()
     applyState(client, { t: 'state', seq: 1, folders: [folder('read-write')] })

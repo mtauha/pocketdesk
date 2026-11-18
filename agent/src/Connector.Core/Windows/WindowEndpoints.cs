@@ -117,7 +117,7 @@ public static class WindowEndpoints
         return owns ? (app, hwnd) : null;
     }
 
-    private static bool Launch(AppIdentity identity)
+    internal static bool Launch(AppIdentity identity)
     {
         try
         {

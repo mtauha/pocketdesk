@@ -3,8 +3,12 @@ import { useState, type ReactNode } from 'react'
 import { ApiError } from '../lib/api/client'
 import { useApp } from '../lib/api/phone'
 import { focusWindow, launchApp, unlockApp, useAct, useSnapshot, type Control, type ControlAction } from '../lib/api/windows'
+import type { ScheduleAction } from '../lib/api/schedules'
+import { useSystem } from '../lib/api/phone'
 import { Button } from '../ui/Button'
 import { Switch } from '../ui/Switch'
+import { ScheduleSheet } from './ScheduleSheet'
+import { scheduleFor } from './schedule-logic'
 import { ScreenHeader } from './ScreenHeader'
 
 type Notice = { tone: 'ok' | 'warn'; text: string } | null
@@ -21,6 +25,9 @@ export function AppDetailScreen({ id }: { id: string }) {
   const [notice, setNotice] = useState<Notice>(null)
   const [filter, setFilter] = useState('')
   const [showAllText, setShowAllText] = useState(false)
+  const canSchedule = useSystem().data?.capabilities.schedules === true
+  const [scheduling, setScheduling] = useState(false)
+  const [toSchedule, setToSchedule] = useState<{ label: string; action: ScheduleAction } | null>(null)
 
   const faceIdRequired = snapshot.error instanceof ApiError && snapshot.error.code === 'face-id-required'
   const refreshAll = () => void client.invalidateQueries({ queryKey: ['apps'] })
@@ -110,7 +117,15 @@ export function AppDetailScreen({ id }: { id: string }) {
             </Section>
           )}
 
-          <Section title="Controls">
+          <Section
+            title="Controls"
+            action={canSchedule ? (
+              <button type="button" aria-pressed={scheduling} onClick={() => setScheduling(!scheduling)} className={`rounded-full px-3 py-1 text-xs font-semibold ${scheduling ? 'bg-accent text-white' : 'bg-accent/15 text-accent'}`}>
+                {scheduling ? 'Done' : 'Schedule'}
+              </button>
+            ) : undefined}
+          >
+            {scheduling && <p className="border-b border-muted/15 px-4 py-2.5 text-sm text-muted">Tap the control you want to schedule.</p>}
             {snapshot.data.controls.length > 12 && (
               <div className="border-b border-muted/15 px-4 py-2">
                 <input
@@ -126,7 +141,20 @@ export function AppDetailScreen({ id }: { id: string }) {
             {snapshot.data.controls
               .filter((c) => !filter || c.name.toLowerCase().includes(filter.toLowerCase()))
               .map((c) => (
-                <ControlRow
+                scheduling ? (
+                  <button
+                    key={`${c.controlId}-${c.ancestorPath}-${c.name}`}
+                    type="button"
+                    onClick={() => setToSchedule(scheduleFor(c, id, app.data?.name ?? 'the app'))}
+                    className="flex min-h-13 w-full items-center gap-3 border-b border-muted/15 px-4 py-2.5 text-left transition-colors last:border-b-0 hover:bg-muted/10 active:bg-muted/20"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[16px] [overflow-wrap:anywhere]">{c.name}</p>
+                      <p className="text-xs text-muted">{c.type}</p>
+                    </div>
+                    <span className="text-sm text-accent">Schedule…</span>
+                  </button>
+                ) : <ControlRow
                   key={`${c.controlId}-${c.ancestorPath}-${c.name}`}
                   control={c}
                   appId={id}
@@ -139,6 +167,15 @@ export function AppDetailScreen({ id }: { id: string }) {
             {snapshot.data.controls.length === 0 && <p className="px-4 py-4 text-muted">No controls on screen.</p>}
           </Section>
         </>
+      )}
+
+      {toSchedule && (
+        <ScheduleSheet
+          label={toSchedule.label}
+          action={toSchedule.action}
+          onCancel={() => setToSchedule(null)}
+          onDone={(text) => { setToSchedule(null); setScheduling(false); setNotice({ tone: 'ok', text: `${text} See System → Schedules.` }) }}
+        />
       )}
     </>
   )
@@ -218,10 +255,13 @@ function ControlRow({ control, appId, windowId, busy, onStart, onDone }: {
   )
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="mb-6">
-      <h2 className="mb-1.5 px-4 text-xs font-medium tracking-wide text-muted uppercase">{title}</h2>
+      <div className="mb-1.5 flex items-center gap-2 px-4">
+        <h2 className="flex-1 text-xs font-medium tracking-wide text-muted uppercase">{title}</h2>
+        {action}
+      </div>
       <div className="overflow-hidden rounded-2xl bg-card">{children}</div>
     </section>
   )

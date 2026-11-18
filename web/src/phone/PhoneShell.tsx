@@ -5,6 +5,8 @@ import { AppDetailScreen } from './AppScreen'
 import { AppsScreen, FilesScreen } from './screens'
 import { FolderScreen } from './FolderScreen'
 import { InputScreen } from './InputScreen'
+import { SchedulesScreen } from './SchedulesScreen'
+import { UpcomingIsland } from './UpcomingIsland'
 import { SystemScreen } from './SystemScreen'
 
 type Tab = 'apps' | 'files' | 'system'
@@ -58,7 +60,7 @@ export function PhoneShell({ onLock }: { onLock: () => void }) {
   const folderMatch = /^\/files\/([^/]+)((?:\/[^/]+)*)\/?$/.exec(path)
 
   // Full screen: the trackpad needs every pixel, and a stray tab tap would end control.
-  if (path === '/system/input') return <InputScreen />
+  if (path === '/system/input') return <><InputScreen /><UpcomingIsland /></>
 
   return (
     <div className="mx-auto max-w-md pb-28">
@@ -70,6 +72,8 @@ export function PhoneShell({ onLock }: { onLock: () => void }) {
           root={decodeURIComponent(folderMatch[1]!)}
           path={folderMatch[2]!.split('/').filter(Boolean).map(decodeURIComponent).join('/')}
         />
+      ) : path === '/system/schedules' ? (
+        <SchedulesScreen />
       ) : tab === 'files' ? (
         <FilesScreen />
       ) : tab === 'system' ? (
@@ -77,6 +81,7 @@ export function PhoneShell({ onLock }: { onLock: () => void }) {
       ) : (
         <AppsScreen />
       )}
+      <UpcomingIsland />
       <nav aria-label="Sections" className="tab-bar glass fixed inset-x-0 bottom-0 z-20 border-t border-muted/20 pb-[max(8px,env(safe-area-inset-bottom))]">
         <ul className="mx-auto flex max-w-md justify-around pt-1.5">
           {tabs.map((t) => (

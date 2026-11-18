@@ -1,0 +1,126 @@
+import { useState } from 'react'
+import { createSchedule, duration, type ScheduleAction } from '../lib/api/schedules'
+import { Button } from '../ui/Button'
+import { Sheet } from '../ui/Sheet'
+import { Switch } from '../ui/Switch'
+import { buildTrigger, type Mode } from './schedule-logic'
+
+const modes: { id: Mode; label: string }[] = [
+  { id: 'delay', label: 'After' },
+  { id: 'at', label: 'At' },
+  { id: 'every', label: 'Every' },
+]
+
+/**
+ * Schedule one action: after a delay, at a clock time (once or every day), or every interval. The laptop runs it,
+ * so it happens even while the phone is locked or away — Face ID approves exactly this schedule.
+ */
+export function ScheduleSheet({ label, action, onDone, onCancel }: {
+  label: string; action: ScheduleAction; onDone: (message: string) => void; onCancel: () => void
+}) {
+  const [mode, setMode] = useState<Mode>('delay')
+  const [h, setH] = useState('')
+  const [m, setM] = useState('5')
+  const [s, setS] = useState('')
+  const [time, setTime] = useState('')
+  const [daily, setDaily] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const setsText = action.kind === 'control' && action.action === 'set-value'
+  const [text, setText] = useState(action.kind === 'control' ? action.value ?? '' : '')
+  const trigger = buildTrigger(mode, h, m, s, time, daily)
+
+  async function save() {
+    if (typeof trigger === 'string') return
+    setBusy(true)
+    setError('')
+    try {
+      await createSchedule(label, trigger, setsText && action.kind === 'control' ? { ...action, value: text } : action)
+      onDone(trigger.kind === 'every' ? `Scheduled every ${duration(trigger.seconds)}.` : 'Scheduled.')
+    } catch (e) {
+      setError(e instanceof Error && e.name === 'NotAllowedError' ? 'Face ID was cancelled.' : 'Couldn’t schedule that. Try again.')
+      setBusy(false)
+    }
+  }
+
+  const field = 'min-h-11 w-full rounded-xl bg-surface px-3 text-center text-[17px] tabular-nums'
+  return (
+    <Sheet labelledBy="schedule-title" onDismiss={onCancel}>
+      <h2 id="schedule-title" className="text-center text-lg font-semibold">Schedule</h2>
+      <p className="mt-1 mb-4 text-center text-[15px] text-muted [overflow-wrap:anywhere]">{label}</p>
+
+      {setsText && (
+        <label className="mb-4 block text-xs text-muted">
+          Text to set
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={2}
+            aria-label="Text to set"
+            className="mt-1 w-full resize-none rounded-xl bg-surface px-3 py-2 text-[16px] text-ink"
+          />
+        </label>
+      )}
+
+      <div role="tablist" aria-label="When" className="mb-4 grid grid-cols-3 gap-1 rounded-xl bg-surface p-1">
+        {modes.map((x) => (
+          <button
+            key={x.id}
+            type="button"
+            role="tab"
+            aria-selected={mode === x.id}
+            onClick={() => setMode(x.id)}
+            className={`min-h-9 rounded-lg text-[15px] font-medium transition-colors ${mode === x.id ? 'bg-card shadow-sm' : 'text-muted'}`}
+          >
+            {x.label}
+          </button>
+        ))}
+      </div>
+
+      {mode === 'at' ? (
+        <div className="space-y-3">
+          <input type="time" step={1} value={time} onChange={(e) => setTime(e.target.value)} aria-label="Time on the laptop" className={field} />
+          <label className="flex items-center gap-3 px-1">
+            <span className="flex-1 text-[16px]">Every day</span>
+            <Switch label="Every day" checked={daily} onChange={setDaily} />
+          </label>
+          <p className="px-1 text-xs text-muted">Laptop time. If it’s already past today, it runs tomorrow.</p>
+        </div>
+      ) : (
+        <div>
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { name: 'Hours', value: h, set: setH },
+              { name: 'Minutes', value: m, set: setM },
+              { name: 'Seconds', value: s, set: setS },
+            ].map((f) => (
+              <label key={f.name} className="text-center text-xs text-muted">
+                <input
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={f.value}
+                  onChange={(e) => f.set(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  aria-label={f.name}
+                  placeholder="0"
+                  className={`${field} mb-1 text-ink`}
+                />
+                {f.name}
+              </label>
+            ))}
+          </div>
+          <p className="mt-2 px-1 text-xs text-muted">{mode === 'every' ? 'Repeats until you pause or delete it.' : 'Runs once.'}</p>
+        </div>
+      )}
+
+      {(error || typeof trigger === 'string') && (
+        <p role="status" className={`mt-3 text-center text-sm ${error ? 'text-danger' : 'text-muted'}`}>{error || (trigger as string)}</p>
+      )}
+
+      <div className="mt-5 space-y-2.5">
+        <Button disabled={busy || typeof trigger === 'string'} onClick={() => void save()}>{busy ? 'Waiting for Face ID…' : 'Schedule with Face ID'}</Button>
+        <Button variant="secondary" className="border-transparent" onClick={onCancel}>Cancel</Button>
+      </div>
+      <p className="mt-3 text-center text-xs text-muted">The laptop runs it, even while your iPhone is locked or away.</p>
+    </Sheet>
+  )
+}
