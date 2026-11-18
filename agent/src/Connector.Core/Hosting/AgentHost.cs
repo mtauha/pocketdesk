@@ -86,6 +86,9 @@ public static class AgentHost
 
         builder.Services.AddSingleton<Connector.Core.Phone.PhoneSync>();
         builder.Services.AddSingleton<Connector.Core.Schedules.ScheduleStore>();
+        builder.Services.AddSingleton<Connector.Core.Schedules.WorkflowStore>();
+        builder.Services.AddSingleton<Connector.Core.Schedules.LaptopActions>();
+        builder.Services.AddSingleton<Connector.Core.Schedules.WorkflowEngine>();
         builder.Services.AddSingleton<Connector.Core.Push.PushStore>();
         if (!builder.Services.Any(s => s.ServiceType == typeof(Connector.Core.Push.IPushTransport)))
         {
@@ -128,6 +131,7 @@ public static class AgentHost
         api.MapFiles();
         api.MapInput();
         Connector.Core.Schedules.ScheduleEndpoints.MapSchedules(api);
+        Connector.Core.Schedules.WorkflowEndpoints.MapWorkflows(api);
         Connector.Core.Push.PushEndpoints.MapPush(api);
         configureApi?.Invoke(api);
 

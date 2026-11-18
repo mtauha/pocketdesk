@@ -6,6 +6,7 @@ import { AppsScreen, FilesScreen } from './screens'
 import { FolderScreen } from './FolderScreen'
 import { InputScreen } from './InputScreen'
 import { SchedulesScreen } from './SchedulesScreen'
+import { WorkflowScreen } from './WorkflowScreen'
 import { UpcomingIsland } from './UpcomingIsland'
 import { SystemScreen } from './SystemScreen'
 
@@ -57,6 +58,7 @@ export function PhoneShell({ onLock }: { onLock: () => void }) {
   useLiveSync() // the laptop pushes every change; screens show its latest state
   const tab = tabFor(path)
   const appMatch = /^\/apps\/([^/]+)$/.exec(path)
+  const workflowMatch = /^\/system\/workflows\/([^/]+)$/.exec(path)
   const folderMatch = /^\/files\/([^/]+)((?:\/[^/]+)*)\/?$/.exec(path)
 
   // Full screen: the trackpad needs every pixel, and a stray tab tap would end control.
@@ -74,6 +76,8 @@ export function PhoneShell({ onLock }: { onLock: () => void }) {
         />
       ) : path === '/system/schedules' ? (
         <SchedulesScreen />
+      ) : workflowMatch ? (
+        <WorkflowScreen id={workflowMatch[1] === 'new' ? null : decodeURIComponent(workflowMatch[1]!)} />
       ) : tab === 'files' ? (
         <FilesScreen />
       ) : tab === 'system' ? (

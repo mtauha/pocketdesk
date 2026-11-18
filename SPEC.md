@@ -45,6 +45,7 @@ Window streaming/tap-through · Terminal · Processes · ~~push notifications~~ 
 | `files` | Browse, download, upload, delete (to Recycle Bin) within allowed folders | `auth`, `allowlist` |
 | `input` | Phone as trackpad and keyboard: WebSocket → `SendInput` (amendment r4) | `auth`, `allowlist` |
 | `schedules` | Delayed, clock-time and repeating actions, managed on the phone, run by the agent (amendment r5) | `windows`, `system` |
+| `workflows` | Steps, conditions, loops and nested schedules; saved or throwaway (amendment r7) | `schedules` |
 
 **Build order:** `slice-0` → `agent-host` → `auth`, `allowlist` → `web-shell` → `windows` → `system` → `files`
 
@@ -223,6 +224,26 @@ Owner's request: a countdown like the Dynamic Island. Live Activities need a nat
 **Tests (no real network):** the HTTP sender sits behind an interface (fake `HttpMessageHandler` in tests). Agent: 15 s timing, once per occurrence, skip rules, `every` < 5 min, capability off → 404 and no send, non-Apple endpoint rejected, 410 deletes, re-pair deletes; RFC 8291 encryption checked by decrypting with the receiver key in the test, plus the RFC 8291 Appendix A test vector; VAPID JWT verifies with the public key. Web: switch shown/hidden by capability and support, subscribe/unsubscribe calls with mocked `PushManager`.
 
 **Lines changed by this amendment:** "push notifications" removed from *Non-goals*; *Boundaries → Never* gets "(except schedule reminders via Web Push, r6)"; *iOS features* row for Declarative Web Push says "Schedule reminders (r6)".
+
+### `workflows` — steps, conditions, loops, saved or throwaway (amendment r7, 2026-11-18)
+Owner's request: schedules that do more than one thing — sequences, conditions, loops, a schedule inside a schedule — "highly customizable", saved for re-use or thrown away after one go. Part of the `schedules` capability (no new capability: off → every endpoint here is 404 too). Built and run by the laptop agent, like schedules.
+- **A workflow is a list of steps.** Saved workflows have a name and live in a library (≤ 50). A throwaway workflow is the same list sent inline: run once now, or put straight into a schedule, and never kept.
+- **Steps:**
+  - `do {action, optional?}` — any schedule action (control, launch, system, type, key, click, scroll). A failing step ends the run, unless `optional` ("keep going if this fails").
+  - `wait {seconds}` — 1 s – 24 h.
+  - `wait-until {when, seconds}` — until a condition holds, checked every second, giving up after `seconds` (1 s – 24 h); giving up ends the run unless `optional`.
+  - `if {when, then[], else[]}`.
+  - `repeat {times, while?, steps[]}` — up to `times` (1 – 1000); with `while`, stops as soon as the condition no longer holds (checked before each round).
+  - `run {workflowId}` — a saved workflow, inline. Saving is refused when that would loop back to itself (`loop`); at most 4 deep at run time.
+  - `later {trigger, steps[]}` — **a schedule inside a schedule**: adds a one-off schedule (`delay`, or `at` without `daily`) that runs these steps on its own; the current run carries on. It counts toward the 50 schedules and is shown and managed like any other.
+  - `stop` — ends the run (as "ok").
+- **Conditions** (each can be turned around with `not`): `app-running {appId}` · `control {appId, expect, test: exists | enabled | on | off | value-is | value-has, text?}` (found by expectation like a scheduled tap; more than one match fails the run, never guessed) · `locked` · `window {text}` front window's title contains (needs `remote-input`, which already shows that title) · `time {from, to}` laptop time between, may wrap midnight · `days {days[0–6]}` · `last-ok` the previous `do` step worked.
+- **Permission:** every action and condition needs its own permission (app on the allowlist, system capability, `remote-input`). Checked on save / schedule / run **and again before every step**; a step that's no longer allowed ends the run. Input steps fail while the laptop is locked or into an admin window, as before.
+- **Limits:** ≤ 200 steps per workflow, nested ≤ 8 deep. A run ends after 24 h or 10 000 steps. ≤ 5 runs at once; a schedule whose previous run is still going is skipped. Runs advance once a second (waits are whole seconds). Runs live in memory: if Connector stops, its runs stop (the schedule shows "stopped: Connector restarted").
+- **Face ID** approves exactly what will run: saving or changing a saved workflow (schedules that use it then run the new version), running now, and scheduling. Stopping a run and deleting need no Face ID (they only take power away). A saved workflow still used by a schedule or another workflow can't be deleted (`409 in-use`).
+- **API:** `GET /api/workflows` · `POST /api/workflows {name, steps}` (Face ID) · `POST /api/workflows/{id} {name, steps}` (Face ID) · `POST /api/workflows/{id}/delete` · `POST /api/workflows/run {label, workflowId | steps}` (Face ID) · `POST /api/workflows/runs/{runId}/stop`. Schedule action `workflow {workflowId | steps}`. Saved workflows and active runs are pushed over `WS /api/sync` as `workflows` and `runs`.
+- **Stops everything:** pausing remote access, turning schedules off, or revoking the phone (which also pauses every schedule).
+- **Audit:** `workflow.save / delete / run / end / stop`, with the name and result (which step failed and why). Typed or set text is never logged.
 
 ---
 

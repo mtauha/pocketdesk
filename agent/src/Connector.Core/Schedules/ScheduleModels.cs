@@ -17,13 +17,15 @@ public sealed record ScheduleTrigger(string Kind, int? Seconds = null, string? T
 /// <c>system</c>: <see cref="Name"/> = lock | sleep | restart | shutdown | keep-awake-on | keep-awake-off ·
 /// keyboard and mouse (r5.1): <c>type</c> <see cref="Value"/> · <c>key</c> <see cref="Name"/> + <see cref="Mods"/> ·
 /// <c>click</c> <see cref="Name"/> = left|right|middle, <see cref="Action"/> = click|double ·
-/// <c>scroll</c> <see cref="Action"/> = up|down, <see cref="Amount"/> notches.
+/// <c>scroll</c> <see cref="Action"/> = up|down, <see cref="Amount"/> notches ·
+/// <c>workflow</c> (r7): a saved workflow (<see cref="WorkflowId"/>) or throwaway <see cref="Steps"/>.
 /// </summary>
 public sealed record ScheduleAction(
     string Kind, string? AppId = null, ControlExpectation? Expect = null, string? Action = null, string? Value = null, string? Name = null,
-    IReadOnlyList<string>? Mods = null, int? Amount = null)
+    IReadOnlyList<string>? Mods = null, int? Amount = null, string? WorkflowId = null, IReadOnlyList<WorkflowStep>? Steps = null)
 {
     public bool IsInput => Kind is "type" or "key" or "click" or "scroll";
+    public bool IsWorkflow => Kind == "workflow";
 }
 
 public sealed record ScheduleRequest(string? Label, ScheduleTrigger Trigger, ScheduleAction Action);
@@ -69,7 +71,14 @@ public static class ScheduleRules
 
         var a = request.Action;
         if (a is null) return "bad-action";
-        return a.Kind switch
+        // A workflow's steps are checked by WorkflowRules (they need the library); here only its shape.
+        if (a.IsWorkflow) return (a.WorkflowId is null) == (a.Steps is null) ? "bad-action" : null;
+        return InvalidAction(a);
+    }
+
+    /// <summary>Null when a single action (not a workflow) is valid.</summary>
+    public static string? InvalidAction(ScheduleAction a) =>
+        a.Kind switch
         {
             "control" when string.IsNullOrEmpty(a.AppId) || a.Expect is null || a.Action is null || !ControlActions.All.Contains(a.Action) => "bad-action",
             "control" when a.Expect is { Type: null } or { Name: null } or { AncestorPath: null } => "bad-action",
@@ -83,7 +92,6 @@ public static class ScheduleRules
             "scroll" => a.Action is "up" or "down" && a.Amount is >= 1 and <= MaxScrollNotches ? null : "bad-action",
             _ => "bad-action",
         };
-    }
 
     /// <summary>Is the action still allowed right now? (App on the allowlist, or the system capability on.)</summary>
     public static bool Allowed(ScheduleAction action, AllowlistStore allowlist) => action.Kind switch
@@ -91,6 +99,7 @@ public static class ScheduleRules
         "control" or "launch" => action.AppId is not null && allowlist.App(action.AppId) is not null,
         "system" => action.Name is not null && SystemActions.TryGetValue(action.Name, out var c) && allowlist.IsAllowed(c),
         _ when action.IsInput => allowlist.IsAllowed(Capability.RemoteInput),
+        _ when action.IsWorkflow => allowlist.IsAllowed(Capability.Schedules), // each step is checked by WorkflowRules and again as it runs
         _ => false,
     };
 

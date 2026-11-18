@@ -3,6 +3,7 @@ import { withStepUp } from './auth'
 import { api } from './client'
 import type { Modifier, MouseButton } from './input'
 import type { ControlAction } from './windows'
+import type { Step } from './workflows'
 
 /** Schedules (SPEC › schedules): managed here, run by the laptop agent even while the phone is away. */
 
@@ -25,6 +26,8 @@ export type ScheduleAction =
   | { kind: 'launch'; appId: string }
   | { kind: 'system'; name: SystemActionName }
   | InputScheduleAction
+  /** A saved workflow, or throwaway steps (r7). */
+  | { kind: 'workflow'; workflowId?: string | null; steps?: Step[] | null }
 
 export const isInputAction = (a: ScheduleAction): a is InputScheduleAction => ['type', 'key', 'click', 'scroll'].includes(a.kind)
 

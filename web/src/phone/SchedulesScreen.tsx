@@ -1,10 +1,16 @@
 import { useState } from 'react'
+import type { Step } from '../lib/api/workflows'
 import { useApps, useSystem } from '../lib/api/phone'
 import {
   deleteSchedule, describeTrigger, pauseSchedule, resumeSchedule, scheduleStatus, systemActionCapability, systemActionLabels, useSchedules,
   type Schedule, type ScheduleAction, type SystemActionName,
 } from '../lib/api/schedules'
 import { useNow } from '../lib/use-now'
+import { stopRun, useRuns, useWorkflows, type WorkflowRun } from '../lib/api/workflows'
+import { navigate } from '../lib/router'
+import { countdown } from '../lib/api/schedules'
+import { openInEditor } from './workflow-seed'
+import { countSteps, stripNulls } from './workflow-logic'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
 import { inputDrafts } from './schedule-logic'
@@ -21,7 +27,9 @@ export function SchedulesScreen() {
   const allowed = system.data?.capabilities.schedules === true
   const schedules = useSchedules(allowed)
   const apps = useApps()
-  const now = useNow(1000, (schedules.data ?? []).some((s) => s.enabled))
+  const workflows = useWorkflows(allowed)
+  const runs = useRuns(allowed)
+  const now = useNow(1000, (schedules.data ?? []).some((s) => s.enabled) || (runs.data?.length ?? 0) > 0)
   const [open, setOpen] = useState<Schedule | null>(null)
   const [creating, setCreating] = useState<{ label: string; action: ScheduleAction } | null>(null)
   const [notice, setNotice] = useState<Notice>(null)
@@ -46,6 +54,14 @@ export function SchedulesScreen() {
       {allowed && (
         <>
           <ReminderSwitch allowed={can('schedule-reminders')} />
+          {(runs.data?.length ?? 0) > 0 && (
+            <>
+              <h2 className="mb-1.5 px-4 text-xs font-medium tracking-wide text-muted uppercase">Running now</h2>
+              <Group>
+                {runs.data!.map((r) => <RunRow key={r.id} run={r} now={now} onNotice={setNotice} />)}
+              </Group>
+            </>
+          )}
           <Group footer="The laptop runs these, even while your iPhone is locked or away. Times are the laptop’s.">
             {schedules.isPending && <p className="px-4 py-6 text-center text-muted">Loading…</p>}
             {schedules.data?.length === 0 && <p className="px-4 py-6 text-center text-muted">Nothing scheduled.</p>}
@@ -58,6 +74,19 @@ export function SchedulesScreen() {
                 <p className="mt-0.5 truncate text-sm text-muted">{describeTrigger(s.trigger)} · <span className="tabular-nums">{scheduleStatus(s, now)}</span></p>
               </Row>
             ))}
+          </Group>
+
+          <h2 className="mb-1.5 px-4 text-xs font-medium tracking-wide text-muted uppercase">Workflows</h2>
+          <Group footer="Steps, waits, conditions and loops. Save one to reuse it, or build one and run or schedule it without saving.">
+            {workflows.data?.map((w) => (
+              <Row key={w.id} chevron onClick={() => navigate(`/system/workflows/${encodeURIComponent(w.id)}`)}>
+                <p className="truncate text-[17px]">{w.name}</p>
+                <p className="mt-0.5 text-sm text-muted">{countSteps(stripNulls(w.steps))} steps</p>
+              </Row>
+            ))}
+            <Row onClick={() => navigate('/system/workflows/new')}>
+              <p className="text-[17px] text-accent">New workflow</p>
+            </Row>
           </Group>
 
           <h2 className="mb-1.5 px-4 text-xs font-medium tracking-wide text-muted uppercase">New schedule</h2>
@@ -140,9 +169,46 @@ function ManageSheet({ schedule: s, now, onClose, onNotice }: { schedule: Schedu
         ) : (
           <Button variant="secondary" disabled={busy !== ''} onClick={() => void run('pause', () => pauseSchedule(s.id), 'Paused.')}>Pause</Button>
         ))}
+        {s.action.kind === 'workflow' && (
+          <Button variant="secondary" disabled={busy !== ''} onClick={() => {
+            const a = s.action as { workflowId?: string | null; steps?: Step[] | null }
+            if (a.workflowId) navigate(`/system/workflows/${encodeURIComponent(a.workflowId)}`)
+            else openInEditor(s.label, stripNulls(a.steps ?? []))
+          }}>
+            {(s.action as { workflowId?: string | null }).workflowId ? 'Edit the workflow' : 'Open steps in the editor'}
+          </Button>
+        )}
         <Button variant="danger" disabled={busy !== ''} onClick={() => void run('delete', () => deleteSchedule(s.id), 'Deleted.')}>Delete</Button>
         <Button variant="secondary" className="border-transparent" onClick={onClose}>Close</Button>
       </div>
     </Sheet>
+  )
+}
+
+function RunRow({ run, now, onNotice }: { run: WorkflowRun; now: number; onNotice: (n: Notice) => void }) {
+  const [busy, setBusy] = useState(false)
+  const state = run.state === 'waiting' && run.until
+    ? `Waiting · ${countdown((Date.parse(run.until) - now) / 1000)}`
+    : run.state === 'waiting-for' ? 'Waiting for a condition' : `Step ${run.steps}`
+  return (
+    <Row>
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[17px] font-medium">{run.label}</p>
+          <p className="mt-0.5 text-sm text-muted tabular-nums">{state}</p>
+        </div>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true)
+            stopRun(run.id).then(() => onNotice({ tone: 'ok', text: `Stopped “${run.label}”.` }), () => onNotice({ tone: 'warn', text: 'It had already finished.' })).finally(() => setBusy(false))
+          }}
+          className="rounded-full bg-danger/15 px-3 py-1.5 text-sm font-semibold text-danger"
+        >
+          Stop
+        </button>
+      </div>
+    </Row>
   )
 }

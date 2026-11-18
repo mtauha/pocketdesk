@@ -47,6 +47,14 @@ public sealed class ScheduleStore(Database database)
             """,
             ("$id", id), ("$at", Iso(at)), ("$result", result), ("$next", next is { } n ? Iso(n) : DBNull.Value), ("$n", counted ? 1 : 0));
 
+    /// <summary>A workflow run that a schedule started has ended: its result replaces "running".</summary>
+    public bool Finish(string id, string result) =>
+        Exec("UPDATE schedules SET last_result = $result WHERE id = $id;", ("$id", id), ("$result", result));
+
+    /// <summary>Runs live in memory, so ones still "running" when Connector last stopped never finished.</summary>
+    public int EndInterruptedRuns() =>
+        ExecCount("UPDATE schedules SET last_result = 'stopped: Connector restarted' WHERE last_result = 'running';");
+
     public bool Pause(string id) => Exec("UPDATE schedules SET enabled = 0 WHERE id = $id AND enabled = 1;", ("$id", id));
 
     public bool Resume(string id, DateTimeOffset nextRun) =>

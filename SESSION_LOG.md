@@ -93,6 +93,14 @@ SPEC amendment r6 (owner approved): a notification **on the iPhone** about 15 s 
 
 **To check on the iPhone:** turn both switches on, add "Lock in 1 min", lock the phone. A notification titled with the label and "Runs at HH:mm:ss" should arrive ~15 s before. If none: Activity on the laptop shows `push.send` with Apple's status (403 = VAPID/JWT problem, 400 = payload problem).
 
+## Workflows (M14, 2026-11-18) — built, needs the iPhone
+
+SPEC amendment r7, owner's request: schedules that do more than one thing (sequences, conditions, loops, a schedule inside a schedule), saved for re-use or thrown away, plus a JSON editor. Part of the `schedules` capability.
+- **Code:** agent `Connector.Core/Schedules/Workflow*.cs` (models + rules, SQLite store, endpoints, engine) and `LaptopActions.cs` (action execution and condition checks, shared with `ScheduleRunner`). DB migration v6 = `workflows` table. Phone: `web/src/phone/WorkflowScreen.tsx` (editor: Steps / JSON tabs), `StepSheet.tsx` (step, condition, action and control pickers), `workflow-logic.ts` (tree edits, wording, the forgiving JSON parser + validator).
+- **Engine design:** each run is a state machine advanced by the runner's 1 s tick; waits hold no thread; tests drive time with `ManualTimeProvider`. A schedule that starts a workflow records `running`, and the engine writes the final result over it. On start-up, any `running` left over becomes "stopped: Connector restarted".
+- **Not deployed yet:** same as M13. Quit Connector, `dotnet build agent/Connector.slnx`, start `Connector.exe` from Explorer. The web build is already in the bin `wwwroot`.
+- **To check on the iPhone:** System → Schedules → New workflow → add *Wait 10 s* and *Lock the laptop* → Run now. *Running now* should count down, and the laptop should lock. Then try the JSON tab → "What can I write?" → "Replace with an example".
+
 ## How to build, run, deploy
 
 ```

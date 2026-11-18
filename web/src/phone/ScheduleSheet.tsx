@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { createSchedule, duration, isInputAction, type InputScheduleAction, type ScheduleAction } from '../lib/api/schedules'
+import { createSchedule, duration, isInputAction, type InputScheduleAction, type ScheduleAction, type ScheduleTrigger } from '../lib/api/schedules'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
 import { Switch } from '../ui/Switch'
@@ -16,15 +16,18 @@ const modes: { id: Mode; label: string }[] = [
  * Schedule one action: after a delay, at a clock time (once or every day), or every interval. The laptop runs it,
  * so it happens even while the phone is locked or away — Face ID approves exactly this schedule.
  */
-export function ScheduleSheet({ label, action, onDone, onCancel }: {
-  label: string; action: ScheduleAction; onDone: (message: string) => void; onCancel: () => void
+export function ScheduleSheet({ label, action, initial, onDone, onCancel }: {
+  label: string; action: ScheduleAction; initial?: ScheduleTrigger; onDone: (message: string) => void; onCancel: () => void
 }) {
-  const [mode, setMode] = useState<Mode>('delay')
-  const [h, setH] = useState('')
-  const [m, setM] = useState('5')
-  const [s, setS] = useState('')
-  const [time, setTime] = useState('')
-  const [daily, setDaily] = useState(false)
+  // A trigger written in the workflow JSON fills the form in; it's still approved here.
+  const secs = initial && initial.kind !== 'at' ? initial.seconds : null
+  const part = (n: number) => (n ? String(n) : '')
+  const [mode, setMode] = useState<Mode>(initial?.kind ?? 'delay')
+  const [h, setH] = useState(secs !== null ? part(Math.floor(secs / 3600)) : '')
+  const [m, setM] = useState(secs !== null ? part(Math.floor((secs % 3600) / 60)) : '5')
+  const [s, setS] = useState(secs !== null ? part(secs % 60) : '')
+  const [time, setTime] = useState(initial?.kind === 'at' ? initial.time : '')
+  const [daily, setDaily] = useState(initial?.kind === 'at' && initial.daily)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const setsText = action.kind === 'control' && action.action === 'set-value'

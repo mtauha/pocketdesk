@@ -18,9 +18,14 @@ public static class ScheduleEndpoints
         g.MapGet("/", (ScheduleStore store) => store.All()).RequireCapability(Capability.Schedules);
 
         g.MapPost("/", (ScheduleRequest body, HttpContext http, ScheduleStore store, AllowlistStore allowlist, AuditLog audit, TimeProvider time,
-            Connector.Core.Input.IInputInjector input) =>
+            Connector.Core.Input.IInputInjector input, WorkflowStore library) =>
         {
             if (ScheduleRules.Invalid(body) is { } error) return Results.Json(new { error }, statusCode: StatusCodes.Status400BadRequest);
+            if (body.Action.Steps is { } steps && WorkflowEndpoints.Problem(steps, library, allowlist, input, null) is { } problem) return problem;
+            if (body.Action.WorkflowId is { } wid && (library.Find(wid) is not { } saved || !WorkflowRules.Allowed(saved.Steps, allowlist, library.Find)))
+            {
+                return Results.NotFound();
+            }
             if (!ScheduleRules.Allowed(body.Action, allowlist)) return Results.NotFound(); // same as the action's own endpoint
             // Keyboard and mouse use the trackpad's own parser, so an unknown key is refused now, not at run time.
             if (body.Action.IsInput && !InputScheduling.IsValid(body.Action, input))
@@ -44,10 +49,12 @@ public static class ScheduleEndpoints
         }).RequireCapability(Capability.Schedules);
 
         // Resuming switches unattended runs back on, so it needs the same approval as creating.
-        g.MapPost("/{id}/resume", (string id, HttpContext http, ScheduleStore store, AllowlistStore allowlist, AuditLog audit, TimeProvider time) =>
+        g.MapPost("/{id}/resume", (string id, HttpContext http, ScheduleStore store, AllowlistStore allowlist, AuditLog audit, TimeProvider time,
+            WorkflowStore library) =>
         {
             if (store.Find(id) is not { } s) return Results.NotFound();
-            if (!ScheduleRules.Allowed(s.Action, allowlist)) return Results.Json(new { error = "not-allowed" }, statusCode: StatusCodes.Status409Conflict);
+            var stepsOk = !s.Action.IsWorkflow || (WorkflowRules.StepsOf(s.Action, library.Find) is { } steps && WorkflowRules.Allowed(steps, allowlist, library.Find));
+            if (!ScheduleRules.Allowed(s.Action, allowlist) || !stepsOk) return Results.Json(new { error = "not-allowed" }, statusCode: StatusCodes.Status409Conflict);
             store.Resume(id, ScheduleClock.First(s.Trigger, time.GetUtcNow(), ScheduleRunner.Zone));
             audit.Write("schedule.resume", s.Label, "ok", SessionId(http));
             return Results.Json(new { ok = true });

@@ -115,4 +115,12 @@
 - [x] In-app "island": black pill at the top 15 s before a run with the countdown; tap to see the task, time left, Pause. (The real Dynamic Island needs a native app.)
 - 364 agent + 91 web tests.
 
+## M14 workflows (SPEC amendment r7) — built, not yet tried on the iPhone
+- [x] Steps: do (optional = keep going on failure) · wait · wait-until (with a time limit) · if/otherwise · repeat (times, while) · run a saved workflow · later (a schedule inside a schedule) · stop
+- [x] Conditions: app running · control exists / enabled / on / off / value is / contains · laptop locked · front window title · time window (wraps midnight) · weekdays · last step worked; each can be turned around
+- [x] Saved library (≤ 50, Face ID to save or change, can't delete while used) or throwaway (run now / schedule inline, never kept)
+- [x] `WorkflowEngine`: per-second state machine (no sleeping threads), ≤ 5 runs, 24 h / 10 000 steps cap, every step re-checks its permission; stops on pause / schedules off / revoke; `LaptopActions` shared with the schedule runner
+- [x] Phone: Workflows on Schedules (+ Running now with Stop), editor with Steps and JSON tabs; JSON parser takes smart quotes, comments, trailing commas, names instead of ids, "5m" durations, and reports line:column and the exact field
+- 451 agent + 114 web tests.
+
 ## M3+ — broken down when M2 lands

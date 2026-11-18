@@ -85,6 +85,16 @@ public sealed class Database
             runs        INTEGER NOT NULL DEFAULT 0
         );
         """,
+        // v6: saved workflows (SPEC › workflows, r7). Steps are JSON.
+        """
+        CREATE TABLE workflows (
+            id      TEXT PRIMARY KEY,
+            name    TEXT NOT NULL,
+            steps   TEXT NOT NULL,
+            created TEXT NOT NULL,
+            updated TEXT NOT NULL
+        );
+        """,
     ];
 
     private readonly string _connectionString;

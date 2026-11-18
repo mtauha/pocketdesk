@@ -30,13 +30,13 @@ public static class PhoneSyncEndpoints
 /// socket closes with reason <c>session-ended</c> or <c>paused</c>.
 /// </summary>
 public sealed class PhoneSync(AllowlistStore allowlist, RunningApps running, LockMonitor locks, KeepAwake keepAwake,
-    SessionStore sessions, RemoteAccessState remote, ScheduleStore schedules)
+    SessionStore sessions, RemoteAccessState remote, ScheduleStore schedules, WorkflowStore workflows, WorkflowEngine engine)
 {
     /// <summary>How often the session and pause state are re-checked.</summary>
     public static TimeSpan CheckInterval { get; set; } = TimeSpan.FromSeconds(5);
 
     [Flags]
-    private enum Part { None = 0, Apps = 1, Folders = 2, System = 4, Schedules = 8, All = Apps | Folders | System | Schedules }
+    private enum Part { None = 0, Apps = 1, Folders = 2, System = 4, Schedules = 8, Workflows = 16, Runs = 32, All = Apps | Folders | System | Schedules | Workflows | Runs }
 
     public async Task<IResult> RunAsync(HttpContext http)
     {
@@ -50,9 +50,13 @@ public sealed class PhoneSync(AllowlistStore allowlist, RunningApps running, Loc
         void OnAllowlist() => changes.Writer.TryWrite(Part.All);
         void OnLock(bool _) => changes.Writer.TryWrite(Part.System);
         void OnSchedules() => changes.Writer.TryWrite(Part.Schedules);
+        void OnWorkflows() => changes.Writer.TryWrite(Part.Workflows);
+        void OnRuns() => changes.Writer.TryWrite(Part.Runs);
         allowlist.Changed += OnAllowlist;
         locks.Changed += OnLock;
         schedules.Changed += OnSchedules;
+        workflows.Changed += OnWorkflows;
+        engine.Changed += OnRuns;
         changes.Writer.TryWrite(Part.All); // the full picture first
 
         string? reason = null;
@@ -70,6 +74,8 @@ public sealed class PhoneSync(AllowlistStore allowlist, RunningApps running, Loc
             allowlist.Changed -= OnAllowlist;
             locks.Changed -= OnLock;
             schedules.Changed -= OnSchedules;
+            workflows.Changed -= OnWorkflows;
+            engine.Changed -= OnRuns;
         }
 
         if (socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
@@ -95,6 +101,8 @@ public sealed class PhoneSync(AllowlistStore allowlist, RunningApps running, Loc
             if (parts.HasFlag(Part.System)) message["system"] = PhoneViews.System(allowlist, locks, keepAwake);
             // Schedules only exist for the phone while the capability is on (otherwise they're 404 too).
             if (parts.HasFlag(Part.Schedules)) message["schedules"] = allowlist.IsAllowed(Capability.Schedules) ? schedules.All() : [];
+            if (parts.HasFlag(Part.Workflows)) message["workflows"] = allowlist.IsAllowed(Capability.Schedules) ? workflows.All() : [];
+            if (parts.HasFlag(Part.Runs)) message["runs"] = allowlist.IsAllowed(Capability.Schedules) ? engine.Runs() : [];
             var bytes = JsonSerializer.SerializeToUtf8Bytes(message, JsonSerializerOptions.Web);
             await socket.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, ct);
         }
