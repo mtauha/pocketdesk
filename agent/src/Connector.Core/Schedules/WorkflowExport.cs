@@ -62,6 +62,8 @@ public sealed class WorkflowExport(
                 label = s.Label,
                 trigger = s.Trigger,
                 enabled = s.Enabled,
+                wake = s.Wake,
+                retry = s.Retry,
                 nextRun = s.NextRun,
                 action = s.Action.IsWorkflow
                     ? new { kind = "workflow", workflow = s.Action.WorkflowId is { } id ? workflows.Find(id)?.Name ?? id : null, steps = s.Action.Steps is { } st ? Steps(st) : null }

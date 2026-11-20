@@ -46,6 +46,7 @@ internal sealed class TestAgent : IAsyncDisposable
             {
                 b.WebHost.UseTestServer();
                 if (time is not null) b.Services.AddSingleton(time);
+                b.Services.AddSingleton<Connector.Core.Power.IWakeHardware>(new FakeWakeHardware()); // never set a real wake timer from a test
                 configureServices?.Invoke(b.Services);
             },
             lockProbe: () => locked,

@@ -12,7 +12,7 @@ namespace Connector.Core.Schedules;
 /// </summary>
 public sealed class ScheduleRunner(
     ScheduleStore store, AllowlistStore allowlist, RemoteAccessState remote, AuditLog audit, TimeProvider time, LaptopActions laptop,
-    WorkflowEngine engine, WorkflowStore library, ScheduleReminders reminders)
+    WorkflowEngine engine, WorkflowStore library, ScheduleReminders reminders, ScheduleWake wake)
     : BackgroundService
 {
     /// <summary>Clock times are the laptop's. Tests pin a zone.</summary>
@@ -33,21 +33,31 @@ public sealed class ScheduleRunner(
             foreach (var s in store.All().Where(s => s.Enabled && s.NextRun is { } next && next <= now))
             {
                 var due = s.NextRun!.Value;
-                var (result, ran, steps) = Decide(s, due, now);
+                var occurrence = s.RetryFrom ?? due; // a retry belongs to the run that was due then
+                // Late (laptop asleep or off): missed — unless the schedule retries, then it runs now, within 24 h.
+                var late = now - due > ScheduleClock.Grace && !(s.Retry && now - occurrence < ScheduleClock.RetryWindow);
+                var (result, ran, steps) = late ? ("missed: the laptop was asleep or busy", false, null) : Decide(s);
                 var after = time.GetUtcNow();
-                store.Record(s.Id, after, result, ScheduleClock.After(s.Trigger, due, after, Zone), ran);
-                audit.Write("schedule.run", s.Label, result);
-                // A workflow keeps going after this second; the engine writes its final result over "running".
-                if (steps is not null && engine.Start(s.Label, steps, s.Id) is null) store.Finish(s.Id, "skipped: too many workflows running");
+                var regular = ScheduleClock.After(s.Trigger, occurrence, after, Zone);
+                // A workflow's result comes when it ends; the engine plans its retry then.
+                var (next, retryFrom, recorded) = steps is null ? ScheduleClock.Plan(s.Retry, occurrence, regular, after, result) : (regular, null, result);
+                store.Record(s.Id, after, recorded, next, ran, retryFrom);
+                audit.Write("schedule.run", s.Label, recorded + (retryFrom is null ? "" : "; retrying in a minute"));
+                if (steps is not null && engine.Start(s.Label, steps, s.Id, occurrence) is null)
+                {
+                    const string busy = "skipped: too many workflows running";
+                    var (n2, r2, res2) = ScheduleClock.Plan(s.Retry, occurrence, regular, after, busy);
+                    if (r2 is { } from && n2 is { } at) store.RetryAt(s.Id, at, from);
+                    store.Finish(s.Id, res2);
+                }
                 handled++;
             }
             return handled;
         }
     }
 
-    private (string Result, bool Ran, IReadOnlyList<WorkflowStep>? Steps) Decide(Schedule s, DateTimeOffset due, DateTimeOffset now)
+    private (string Result, bool Ran, IReadOnlyList<WorkflowStep>? Steps) Decide(Schedule s)
     {
-        if (now - due > ScheduleClock.Grace) return ("missed: the laptop was asleep or busy", false, null);
         if (remote.IsPaused) return ("skipped: remote access paused", false, null);
         if (!allowlist.IsAllowed(Capability.Schedules)) return ("skipped: schedules are turned off", false, null);
         if (s.Action.IsWorkflow)
@@ -73,6 +83,7 @@ public sealed class ScheduleRunner(
                 {
                     RunDue();
                     engine.Tick();
+                    wake.Update(time.GetUtcNow());
                     _ = reminders.Check(time.GetUtcNow()); // sends in the background; never delays a run
                 }
                 catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException)) { } // try again next second; never stop the loop

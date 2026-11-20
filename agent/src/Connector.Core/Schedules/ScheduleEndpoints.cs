@@ -35,10 +35,22 @@ public static class ScheduleEndpoints
             if (store.Count() >= ScheduleRules.MaxSchedules) return Results.Json(new { error = "too-many" }, statusCode: StatusCodes.Status409Conflict);
             var now = time.GetUtcNow();
             var label = string.IsNullOrWhiteSpace(body.Label) ? "Schedule" : body.Label.Trim();
-            var schedule = store.Add(label, body.Trigger, body.Action, now, ScheduleClock.First(body.Trigger, now, ScheduleRunner.Zone));
-            audit.Write("schedule.create", label, "ok", SessionId(http));
+            var schedule = store.Add(label, body.Trigger, body.Action, now, ScheduleClock.First(body.Trigger, now, ScheduleRunner.Zone), body.Wake, body.Retry);
+            audit.Write("schedule.create", label, Options("ok", body.Wake, body.Retry), SessionId(http));
             return Results.Json(schedule);
         }).RequireCapability(Capability.Schedules).RequireStepUp();
+
+        // Waking the laptop and retrying both let a schedule do more while you're away: Face ID, like resuming.
+        g.MapPost("/{id}/options", (string id, ScheduleOptions body, HttpContext http, ScheduleStore store, AuditLog audit) =>
+        {
+            if (store.Find(id) is not { } s) return Results.NotFound();
+            store.SetOptions(id, body.Wake, body.Retry);
+            audit.Write("schedule.options", s.Label, Options("ok", body.Wake, body.Retry), SessionId(http));
+            return Results.Json(new { ok = true });
+        }).RequireCapability(Capability.Schedules).RequireStepUp();
+
+        // Read-only: whether Windows will honour a wake timer (the power plan's "Allow wake timers").
+        g.MapGet("/wake", (ScheduleWake wake) => wake.Policy()).RequireCapability(Capability.Schedules);
 
         g.MapPost("/{id}/pause", (string id, HttpContext http, ScheduleStore store, AuditLog audit) =>
         {
@@ -72,4 +84,7 @@ public static class ScheduleEndpoints
     }
 
     private static string? SessionId(HttpContext http) => SessionMiddleware.Current(http)?.Id;
+
+    private static string Options(string result, bool wake, bool retry) =>
+        result + (wake ? "; wakes the laptop" : "") + (retry ? "; retries until it works" : "");
 }

@@ -78,6 +78,13 @@ describe('readWorkflowDoc', () => {
     expect(err({ steps: [{ kind: 'later', trigger: { kind: 'at', time: '09:00', daily: true }, steps: [{ kind: 'stop' }] }] })).toMatch(/runs once/)
   })
 
+  it('reads wake and retry on the schedule', () => {
+    const doc = readWorkflowDoc({ steps: [{ kind: 'stop' }], schedule: { kind: 'at', time: '07:00', daily: true, wake: true, retry: true } }, names)
+    expect(doc.schedule).toEqual({ kind: 'at', time: '07:00', daily: true, wake: true, retry: true })
+    expect(() => readWorkflowDoc({ steps: [{ kind: 'stop' }], schedule: { kind: 'delay', seconds: 5, wake: 'yes' } }, names)).toThrow(/schedule\.wake/)
+    expect(toJson(doc, names)).toContain('"retry": true')
+  })
+
   it('accepts a bare list and the laptop’s nulls', () => {
     expect(readWorkflowDoc([{ kind: 'stop', seconds: null }], names).steps).toEqual([{ kind: 'stop' }])
   })

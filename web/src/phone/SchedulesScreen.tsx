@@ -2,7 +2,8 @@ import { useState } from 'react'
 import type { Step } from '../lib/api/workflows'
 import { useApps, useSystem } from '../lib/api/phone'
 import {
-  deleteSchedule, describeTrigger, pauseSchedule, resumeSchedule, scheduleStatus, systemActionCapability, systemActionLabels, useSchedules,
+  deleteSchedule, describeTrigger, pauseSchedule, resumeSchedule, scheduleStatus, setScheduleOptions, systemActionCapability, systemActionLabels,
+  useSchedules, useWakePolicy, wakeWarning,
   type Schedule, type ScheduleAction, type SystemActionName,
 } from '../lib/api/schedules'
 import { useNow } from '../lib/use-now'
@@ -13,6 +14,7 @@ import { openInEditor } from './workflow-seed'
 import { countSteps, stripNulls } from './workflow-logic'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
+import { Switch } from '../ui/Switch'
 import { inputDrafts } from './schedule-logic'
 import { ReminderSwitch } from './ReminderSwitch'
 import { ScheduleSheet } from './ScheduleSheet'
@@ -71,7 +73,9 @@ export function SchedulesScreen() {
                   <p className="min-w-0 truncate text-[17px] font-medium">{s.label}</p>
                   {!s.enabled && s.nextRun && <Badge>Paused</Badge>}
                 </div>
-                <p className="mt-0.5 truncate text-sm text-muted">{describeTrigger(s.trigger)} · <span className="tabular-nums">{scheduleStatus(s, now)}</span></p>
+                <p className="mt-0.5 truncate text-sm text-muted">
+                  {describeTrigger(s.trigger)}{s.wake ? ' · wakes' : ''}{s.retry ? ' · retries' : ''} · <span className="tabular-nums">{scheduleStatus(s, now)}</span>
+                </p>
               </Row>
             ))}
           </Group>
@@ -136,15 +140,17 @@ export function SchedulesScreen() {
 
 function ManageSheet({ schedule: s, now, onClose, onNotice }: { schedule: Schedule; now: number; onClose: () => void; onNotice: (n: Notice) => void }) {
   const [busy, setBusy] = useState('')
+  const wakeNote = wakeWarning(useWakePolicy(s.wake).data)
   const paused = !s.enabled && s.nextRun !== null
   const finished = !s.enabled && s.nextRun === null
 
-  async function run(label: string, work: () => Promise<unknown>, done: string) {
+  async function run(label: string, work: () => Promise<unknown>, done: string, close = true) {
     setBusy(label)
     try {
       await work()
       onNotice({ tone: 'ok', text: done })
-      onClose()
+      if (close) onClose()
+      else setBusy('')
     } catch (e) {
       onNotice({ tone: 'warn', text: e instanceof Error && e.name === 'NotAllowedError' ? 'Face ID was cancelled.' : 'That didn’t work. Try again.' })
       setBusy('')
@@ -160,6 +166,25 @@ function ManageSheet({ schedule: s, now, onClose, onNotice }: { schedule: Schedu
         <p className="mb-4 text-center text-xs text-muted">
           Last: {new Date(s.lastRun).toLocaleString()} — {s.lastResult} · ran {s.runs} {s.runs === 1 ? 'time' : 'times'}
         </p>
+      )}
+      {!finished && (
+        <div className="mb-4 space-y-3 rounded-xl bg-surface px-3 py-3">
+          {([
+            { key: 'wake', label: 'Wake the laptop for this', on: s.wake, set: (v: boolean) => setScheduleOptions(s.id, v, s.retry) },
+            { key: 'retry', label: 'Keep retrying until it works', on: s.retry, set: (v: boolean) => setScheduleOptions(s.id, s.wake, v) },
+          ] as const).map((o) => (
+            <label key={o.key} className="flex items-center gap-3">
+              <span className="flex-1 text-[16px]">{busy === o.key ? 'Waiting for Face ID…' : o.label}</span>
+              <Switch
+                label={o.label}
+                checked={o.on}
+                disabled={busy !== ''}
+                onChange={(v) => void run(o.key, () => o.set(v), v ? 'Turned on.' : 'Turned off.', false)}
+              />
+            </label>
+          ))}
+          {s.wake && wakeNote && <p className="text-xs text-danger">{wakeNote}</p>}
+        </div>
       )}
       <div className="space-y-2.5">
         {!finished && (paused ? (

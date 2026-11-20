@@ -116,6 +116,11 @@ Every condition has `"kind"` and an optional `"not": true`, which turns the answ
 | `at` | `time`; `daily` (false). Runs once at the next occurrence, or every day if `daily`. |
 | `every` | `seconds`: duration 10 s – 7 d. Repeats. |
 
+Both kinds also take two options, off unless written:
+- `"wake": true`: wake the laptop for it (see 2.9).
+- `"retry": true`: keep retrying until it works (see 2.9).
+
+
 The editor uses this only to **fill in** the Schedule sheet. Nothing is scheduled until you press *Schedule with Face ID*.
 
 ---
@@ -181,8 +186,20 @@ The editor uses this only to **fill in** the Schedule sheet. Nothing is schedule
 ### 2.7 Schedules
 - A workflow is scheduled either by reference to a saved workflow, or with its steps copied in (throwaway).
 - A schedule that references a saved workflow runs **whatever that workflow says at the time it runs**. Editing the workflow changes its schedules. A saved workflow that a schedule or another workflow uses can't be deleted.
-- A run more than 60 s late, for example because the laptop was asleep, is missed, not run late. `every` never catches up in a burst.
+- A run more than 60 s late, for example because the laptop was asleep, is missed, not run late, unless the schedule retries (2.9). `every` never catches up in a burst.
 - While a scheduled workflow runs, its schedule shows "running". When the run ends, that becomes the result.
+
+### 2.9 Waking the laptop and retrying (per schedule, off by default)
+- **`wake`.** Connector sets a Windows wake timer for one minute before the run, and keeps the laptop from sleeping from 90 s before until the run is done. For a workflow, that means until it ends, for at most 1 hour.
+  - Windows honours the timer only if *Allow wake timers* is **Enable** in the power plan, separately for plugged in and on battery. *Important wake timers only* is not enough. The phone warns you when it's off. Connector never changes the setting itself.
+  - After waking, the laptop is usually at the lock screen, so keyboard and mouse steps are skipped. App controls and system actions still work.
+  - Retries never wake the laptop.
+- **`retry`.**
+  - A run that's late because the laptop was asleep or off, or because Connector wasn't running, still runs when the laptop is back, if that's within 24 h of its time.
+  - A run that ends in a failure is tried again every 60 s, until it ends ok, until the next regular run (for repeating schedules), or until 24 h after its time ("gave up retrying").
+  - Counted as failures: `fail: …`, missed, skipped because the laptop is locked, and skipped because the previous run or five other workflows are still going.
+  - Not retried: whatever you switched off yourself (remote access paused, schedules off, a permission removed) and a run you stopped from the phone.
+  - While a run is being retried, the schedule shows "Retrying in …" with the reason.
 
 ### 2.8 Approvals and privacy
 - **Face ID** is needed to save or change a saved workflow, to run now, and to schedule. Stopping a run and deleting don't need it.

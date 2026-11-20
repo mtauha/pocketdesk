@@ -97,6 +97,11 @@ public static class AgentHost
         }
         builder.Services.AddSingleton<Connector.Core.Push.PushSender>();
         builder.Services.AddSingleton<Connector.Core.Schedules.ScheduleReminders>();
+        if (!builder.Services.Any(s => s.ServiceType == typeof(Connector.Core.Power.IWakeHardware)))
+        {
+            builder.Services.AddSingleton<Connector.Core.Power.IWakeHardware, Connector.Core.Power.Win32WakeHardware>();
+        }
+        builder.Services.AddSingleton<Connector.Core.Schedules.ScheduleWake>();
         builder.Services.AddSingleton<Connector.Core.Schedules.ScheduleRunner>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<Connector.Core.Schedules.ScheduleRunner>());
         builder.Services.AddSingleton<InputSessions>();

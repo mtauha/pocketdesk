@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ApiError } from '../lib/api/client'
 import { useApps, useSystem } from '../lib/api/phone'
-import type { ScheduleAction, ScheduleTrigger } from '../lib/api/schedules'
+import type { ScheduleAction, ScheduleSpec } from '../lib/api/schedules'
 import { deleteWorkflow, runWorkflow, saveWorkflow, updateWorkflow, useWorkflows, type Step, type Workflow } from '../lib/api/workflows'
 import { navigate } from '../lib/router'
 import { clearSeed, peekSeed } from './workflow-seed'
@@ -39,7 +39,7 @@ function Editor({ saved, library }: { saved: Workflow | null; library: Workflow[
   const [dirty, setDirty] = useState(() => saved === null && peekSeed() !== null)
   const [tab, setTab] = useState<'steps' | 'json'>('steps')
   const [json, setJson] = useState('')
-  const [jsonTrigger, setJsonTrigger] = useState<ScheduleTrigger | undefined>()
+  const [jsonTrigger, setJsonTrigger] = useState<ScheduleSpec | undefined>()
   const [editing, setEditing] = useState<Editing>(null)
   const [adding, setAdding] = useState<{ path: ListPath; at: number } | null>(null)
   const [scheduling, setScheduling] = useState(false)

@@ -101,6 +101,13 @@ SPEC amendment r7, owner's request: schedules that do more than one thing (seque
 - **Not deployed yet:** same as M13. Quit Connector, `dotnet build agent/Connector.slnx`, start `Connector.exe` from Explorer. The web build is already in the bin `wwwroot`.
 - **To check on the iPhone:** System → Schedules → New workflow → add *Wait 10 s* and *Lock the laptop* → Run now. *Running now* should count down, and the laptop should lock. Then try the JSON tab → "What can I write?" → "Replace with an example".
 
+## Schedule options: wake and retry (r8, 2026-11-20) — built, needs checking with the laptop asleep
+
+Schedules were always on the laptop (SQLite `schedules` table, run by Connector), never on the phone. The owner wanted runs to survive sleep and keep trying. Per schedule, off by default, Face ID to change:
+- **Wake:** `Power/WakeTimer.cs` (`SetWaitableTimer` resume, a system-required power request, read-only "Allow wake timers" check) and `Schedules/ScheduleWake.cs` (timer 60 s before the next regular wake run; held awake from 90 s before until done; retries never wake). On this laptop, wake timers were **on plugged in, off on battery** (2026-11-20); the owner turns them on in Power Options if wanted.
+- **Retry:** `ScheduleClock.Plan` is shared by the runner and the workflow engine. A late run runs within 24 h; failures retry every 60 s until ok, the next regular run, or 24 h. The owner's own off switches are not retried.
+- **Not verified:** a real wake from sleep on this Modern Standby laptop. To check: plug in, schedule "Lock in 5 min" with Wake on, sleep the laptop, and look at Activity afterwards.
+
 ## How to build, run, deploy
 
 ```

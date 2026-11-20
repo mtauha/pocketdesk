@@ -95,6 +95,12 @@ public sealed class Database
             updated TEXT NOT NULL
         );
         """,
+        // v7: per-schedule options (SPEC › schedule-options, r8). retry_from = the occurrence being retried.
+        """
+        ALTER TABLE schedules ADD COLUMN wake INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE schedules ADD COLUMN retry INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE schedules ADD COLUMN retry_from TEXT NULL;
+        """,
     ];
 
     private readonly string _connectionString;

@@ -27,3 +27,15 @@ internal sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
 
     public void Advance(TimeSpan by) => Now += by;
 }
+
+/// <summary>Records wake timers and hold-awake requests instead of making them.</summary>
+internal sealed class FakeWakeHardware : Connector.Core.Power.IWakeHardware
+{
+    public List<DateTimeOffset?> WakeTimes { get; } = [];
+    public bool Held { get; private set; }
+    public Connector.Core.Power.WakePolicy Current { get; set; } = new("on", "off");
+
+    public void WakeAt(DateTimeOffset? at) { lock (WakeTimes) WakeTimes.Add(at); }
+    public void HoldAwake(bool hold) => Held = hold;
+    public Connector.Core.Power.WakePolicy Policy() => Current;
+}

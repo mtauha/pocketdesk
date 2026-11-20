@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { createSchedule, duration, isInputAction, type InputScheduleAction, type ScheduleAction, type ScheduleTrigger } from '../lib/api/schedules'
+import { createSchedule, duration, isInputAction, useWakePolicy, wakeWarning, type InputScheduleAction, type ScheduleAction, type ScheduleSpec } from '../lib/api/schedules'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
 import { Switch } from '../ui/Switch'
@@ -17,7 +17,7 @@ const modes: { id: Mode; label: string }[] = [
  * so it happens even while the phone is locked or away — Face ID approves exactly this schedule.
  */
 export function ScheduleSheet({ label, action, initial, onDone, onCancel }: {
-  label: string; action: ScheduleAction; initial?: ScheduleTrigger; onDone: (message: string) => void; onCancel: () => void
+  label: string; action: ScheduleAction; initial?: ScheduleSpec; onDone: (message: string) => void; onCancel: () => void
 }) {
   // A trigger written in the workflow JSON fills the form in; it's still approved here.
   const secs = initial && initial.kind !== 'at' ? initial.seconds : null
@@ -28,6 +28,9 @@ export function ScheduleSheet({ label, action, initial, onDone, onCancel }: {
   const [s, setS] = useState(secs !== null ? part(secs % 60) : '')
   const [time, setTime] = useState(initial?.kind === 'at' ? initial.time : '')
   const [daily, setDaily] = useState(initial?.kind === 'at' && initial.daily)
+  const [wake, setWake] = useState(initial?.wake === true)
+  const [retry, setRetry] = useState(initial?.retry === true)
+  const wakeNote = wakeWarning(useWakePolicy(wake).data)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const setsText = action.kind === 'control' && action.action === 'set-value'
@@ -45,7 +48,7 @@ export function ScheduleSheet({ label, action, initial, onDone, onCancel }: {
     setError('')
     try {
       const final = input ?? (setsText && action.kind === 'control' ? { ...action, value: text } : action)
-      await createSchedule(title, trigger, final)
+      await createSchedule(title, trigger, final, { wake, retry })
       onDone(trigger.kind === 'every' ? `Scheduled every ${duration(trigger.seconds)}.` : 'Scheduled.')
     } catch (e) {
       setError(e instanceof Error && e.name === 'NotAllowedError' ? 'Face ID was cancelled.' : 'Couldn’t schedule that. Try again.')
@@ -123,6 +126,24 @@ export function ScheduleSheet({ label, action, initial, onDone, onCancel }: {
           <p className="mt-2 px-1 text-xs text-muted">{mode === 'every' ? 'Repeats until you pause or delete it.' : 'Runs once.'}</p>
         </div>
       )}
+
+      <div className="mt-4 space-y-3 rounded-xl bg-surface px-3 py-3">
+        <label className="flex items-center gap-3">
+          <span className="flex-1">
+            <span className="block text-[16px]">Wake the laptop for this</span>
+            <span className="block text-xs text-muted">If it’s asleep, Windows wakes it a minute before.</span>
+          </span>
+          <Switch label="Wake the laptop for this" checked={wake} onChange={setWake} />
+        </label>
+        {wake && wakeNote && <p className="text-xs text-danger">{wakeNote}</p>}
+        <label className="flex items-center gap-3">
+          <span className="flex-1">
+            <span className="block text-[16px]">Keep retrying until it works</span>
+            <span className="block text-xs text-muted">Runs late if the laptop was off, and tries again every minute after a failure — up to the next run, or 24 h.</span>
+          </span>
+          <Switch label="Keep retrying until it works" checked={retry} onChange={setRetry} />
+        </label>
+      </div>
 
       {(error || problem) && (
         <p role="status" className={`mt-3 text-center text-sm ${error ? 'text-danger' : 'text-muted'}`}>{error || problem}</p>

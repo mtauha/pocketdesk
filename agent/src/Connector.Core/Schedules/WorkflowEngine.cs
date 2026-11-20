@@ -38,8 +38,10 @@ public sealed class WorkflowEngine(
         public int Round { get; set; }
     }
 
-    private sealed class Run(string label, string? scheduleId, DateTimeOffset started)
+    private sealed class Run(string label, string? scheduleId, DateTimeOffset started, DateTimeOffset? occurrence)
     {
+        /// <summary>For a scheduled run: the time it was due (a retry keeps the first one's).</summary>
+        public DateTimeOffset? Occurrence { get; } = occurrence;
         public string Id { get; } = Base64Url.NewToken(9);
         public string Label { get; } = label;
         public string? ScheduleId { get; } = scheduleId;
@@ -67,13 +69,13 @@ public sealed class WorkflowEngine(
     }
 
     /// <summary>Starts a run and does its first steps now. Null when too many are already running.</summary>
-    public string? Start(string label, IReadOnlyList<WorkflowStep> steps, string? scheduleId)
+    public string? Start(string label, IReadOnlyList<WorkflowStep> steps, string? scheduleId, DateTimeOffset? occurrence = null)
     {
         string id;
         lock (_gate)
         {
             if (_runs.Count >= MaxRuns) return null;
-            var run = new Run(label, scheduleId, time.GetUtcNow());
+            var run = new Run(label, scheduleId, time.GetUtcNow(), occurrence);
             run.Frames.Push(new Frame(steps));
             _runs.Add(run);
             id = run.Id;
@@ -261,6 +263,17 @@ public sealed class WorkflowEngine(
     {
         if (!_runs.Remove(run)) return;
         audit.Write("workflow.end", run.Label, result);
-        if (run.ScheduleId is { } id) schedules.Finish(id, result);
+        if (run.ScheduleId is not { } id) return;
+        // A schedule that retries tries again in a minute (SPEC › schedule-options, r8), unless it was paused meanwhile.
+        // (A one-off is already marked done when its run starts — no next run — but it wasn't paused.)
+        if (schedules.Find(id) is { Retry: true } s && (s.Enabled || s.NextRun is null))
+        {
+            var now = time.GetUtcNow();
+            var regular = s.RetryFrom is null ? s.NextRun : ScheduleClock.After(s.Trigger, s.RetryFrom.Value, now, ScheduleRunner.Zone);
+            var (next, retryFrom, planned) = ScheduleClock.Plan(true, run.Occurrence ?? run.Started, regular, now, result);
+            if (retryFrom is { } from && next is { } at) schedules.RetryAt(id, at, from);
+            result = planned;
+        }
+        schedules.Finish(id, result);
     }
 }

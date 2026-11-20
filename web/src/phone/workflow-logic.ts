@@ -1,4 +1,4 @@
-import { duration, MAX_SCROLL_NOTCHES, MAX_SECONDS, MAX_TEXT, MIN_EVERY_SECONDS, systemActionLabels, type ScheduleTrigger, type SystemActionName } from '../lib/api/schedules'
+import { duration, MAX_SCROLL_NOTCHES, MAX_SECONDS, MAX_TEXT, MIN_EVERY_SECONDS, systemActionLabels, type ScheduleSpec, type SystemActionName } from '../lib/api/schedules'
 import type { ControlAction } from '../lib/api/windows'
 import { LIMITS, type Condition, type ControlTest, type LaterTrigger, type Step, type StepAction } from '../lib/api/workflows'
 import { inputLabel, inputProblem } from './schedule-logic'
@@ -380,7 +380,7 @@ export function parseLooseJson(text: string): unknown {
 }
 
 /** A whole workflow as written in the JSON editor. `schedule` is optional: when it's there, Schedule uses it. */
-export interface WorkflowDoc { name: string; steps: Step[]; schedule?: ScheduleTrigger }
+export interface WorkflowDoc { name: string; steps: Step[]; schedule?: ScheduleSpec }
 
 class Invalid extends Error {}
 
@@ -545,11 +545,13 @@ export function readWorkflowDoc(value: unknown, names: Names): WorkflowDoc {
     }
   }
 
-  function schedule(v: unknown, path: string): ScheduleTrigger {
-    const o = fields(v, path, ['kind', 'seconds', 'time', 'daily'])
+  function schedule(v: unknown, path: string): ScheduleSpec {
+    const o = fields(v, path, ['kind', 'seconds', 'time', 'daily', 'wake', 'retry'])
     const kind = pick(o.kind, `${path}.kind`, ['delay', 'at', 'every'] as const)
-    if (kind === 'at') return { kind, time: time(o.time, `${path}.time`), daily: o.daily === true }
-    return { kind, seconds: seconds(o.seconds, `${path}.seconds`, kind === 'every' ? MIN_EVERY_SECONDS : 1, MAX_SECONDS) }
+    const flag = (k: 'wake' | 'retry') => (o[k] === undefined ? {} : typeof o[k] === 'boolean' ? (o[k] ? { [k]: true } : {}) : bad(`${path}.${k}`, 'should be true or false.'))
+    const flags = { ...flag('wake'), ...flag('retry') }
+    if (kind === 'at') return { kind, time: time(o.time, `${path}.time`), daily: o.daily === true, ...flags }
+    return { kind, seconds: seconds(o.seconds, `${path}.seconds`, kind === 'every' ? MIN_EVERY_SECONDS : 1, MAX_SECONDS), ...flags }
   }
 
   try {
@@ -607,7 +609,7 @@ export function toJson(doc: WorkflowDoc, names: Names): string {
       case 'stop': return { kind: s.kind }
     }
   }
-  const schedule = doc.schedule && (doc.schedule.kind === 'at' ? doc.schedule : { kind: doc.schedule.kind, seconds: formatDuration(doc.schedule.seconds) })
+  const schedule = doc.schedule && (doc.schedule.kind === 'at' ? doc.schedule : { ...doc.schedule, seconds: formatDuration(doc.schedule.seconds) })
   return JSON.stringify({ name: doc.name, steps: doc.steps.map(step), ...(schedule ? { schedule } : {}) }, null, 2)
 }
 

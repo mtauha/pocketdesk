@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { countdown, describeTrigger, duration, scheduleStatus, type Schedule } from '../lib/api/schedules'
+import { countdown, describeTrigger, duration, scheduleStatus, wakeWarning, type Schedule } from '../lib/api/schedules'
 import type { Control } from '../lib/api/windows'
 import { buildTrigger, inputLabel, inputProblem, scheduleFor, upcoming } from './schedule-logic'
 
 const base: Schedule = {
   id: 's1', label: 'Lock the laptop', trigger: { kind: 'delay', seconds: 60 }, action: { kind: 'system', name: 'lock' },
   enabled: true, created: '2026-11-18T12:00:00Z', nextRun: '2026-11-18T12:01:00Z', lastRun: null, lastResult: null, runs: 0,
+  wake: false, retry: false, retryFrom: null,
 }
 const at = (iso: string) => Date.parse(iso)
 
@@ -49,6 +50,20 @@ describe('words', () => {
     expect(scheduleStatus({ ...base, enabled: false, nextRun: null, lastResult: 'ok' }, 0)).toBe('Done')
     expect(scheduleStatus({ ...base, enabled: false, nextRun: null, lastResult: 'missed: the laptop was asleep or busy' }, 0)).toMatch(/^Missed/)
     expect(scheduleStatus({ ...base, enabled: false, nextRun: null, lastResult: 'fail: control not on screen' }, 0)).toBe('Ended: control not on screen')
+  })
+})
+
+describe('schedule options (r8)', () => {
+  it('says when a run is being retried, and why', () => {
+    const retrying = { ...base, retry: true, retryFrom: '2026-11-18T12:00:00Z', nextRun: '2026-11-18T12:01:00Z', lastResult: 'fail: control not on screen' }
+    expect(scheduleStatus(retrying, at('2026-11-18T12:00:20Z'))).toBe('Retrying in 0:40 — control not on screen')
+  })
+
+  it('warns when Windows won’t honour the wake timer', () => {
+    expect(wakeWarning({ ac: 'on', dc: 'on' })).toBeNull()
+    expect(wakeWarning({ ac: 'on', dc: 'unknown' })).toBeNull()
+    expect(wakeWarning({ ac: 'on', dc: 'important' })).toMatch(/plugged in/)
+    expect(wakeWarning({ ac: 'off', dc: 'off' })).toMatch(/wake timers off/)
   })
 })
 

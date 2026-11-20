@@ -28,11 +28,15 @@ public sealed record ScheduleAction(
     public bool IsWorkflow => Kind == "workflow";
 }
 
-public sealed record ScheduleRequest(string? Label, ScheduleTrigger Trigger, ScheduleAction Action);
+/// <summary><see cref="Wake"/> and <see cref="Retry"/>: SPEC › schedule-options (r8), both off unless asked for.</summary>
+public sealed record ScheduleRequest(string? Label, ScheduleTrigger Trigger, ScheduleAction Action, bool Wake = false, bool Retry = false);
+
+public sealed record ScheduleOptions(bool Wake, bool Retry);
 
 public sealed record Schedule(
     string Id, string Label, ScheduleTrigger Trigger, ScheduleAction Action, bool Enabled, DateTimeOffset Created,
-    DateTimeOffset? NextRun, DateTimeOffset? LastRun, string? LastResult, int Runs);
+    DateTimeOffset? NextRun, DateTimeOffset? LastRun, string? LastResult, int Runs,
+    bool Wake = false, bool Retry = false, DateTimeOffset? RetryFrom = null);
 
 /// <summary>Checks a schedule before it is saved, and its permission again before every run.</summary>
 public static class ScheduleRules
@@ -103,6 +107,17 @@ public static class ScheduleRules
         _ => false,
     };
 
+    /// <summary>
+    /// Worth trying again (r8): failures, misses, a locked laptop, a run still going. Not the owner's own off
+    /// switches (paused, schedules off, permission removed) and not a run stopped from the phone.
+    /// </summary>
+    public static bool Retryable(string result) =>
+        result.StartsWith("fail:", StringComparison.Ordinal)
+        || result.StartsWith("missed", StringComparison.Ordinal)
+        || result.StartsWith("skipped: the laptop is locked", StringComparison.Ordinal)
+        || result.StartsWith("skipped: still running", StringComparison.Ordinal)
+        || result.StartsWith("skipped: too many workflows running", StringComparison.Ordinal);
+
     public static TimeSpan? ParseTime(string? time) =>
         time is not null && TimeSpan.TryParseExact(time, ["hh\\:mm\\:ss", "hh\\:mm"], CultureInfo.InvariantCulture, out var t) && t < TimeSpan.FromDays(1)
             ? t
@@ -112,8 +127,15 @@ public static class ScheduleRules
 /// <summary>When schedules fire next. Clock times use the laptop's time zone.</summary>
 public static class ScheduleClock
 {
-    /// <summary>A run this late (laptop was asleep) is missed rather than run late.</summary>
+    /// <summary>A run this late (laptop was asleep) is missed rather than run late — unless the schedule retries.</summary>
     public static readonly TimeSpan Grace = TimeSpan.FromSeconds(60);
+
+    /// <summary>Retrying schedules: how often, and for how long after the occurrence's own time.</summary>
+    public static readonly TimeSpan RetryEvery = TimeSpan.FromSeconds(60);
+    public static readonly TimeSpan RetryWindow = TimeSpan.FromHours(24);
+
+    /// <summary>Wake schedules: the wake timer fires this long before the run.</summary>
+    public static readonly TimeSpan WakeLead = TimeSpan.FromSeconds(60);
 
     public static DateTimeOffset First(ScheduleTrigger trigger, DateTimeOffset now, TimeZoneInfo zone) => trigger.Kind switch
     {
@@ -134,6 +156,21 @@ public static class ScheduleClock
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// What happens after a run of the occurrence due at <paramref name="occurrence"/> ended with <paramref name="result"/>
+    /// (SPEC › schedule-options, r8): the schedule's regular next time — or, when it retries and this is worth retrying,
+    /// another try in a minute, unless the next regular run comes first or the 24 h are up.
+    /// </summary>
+    public static (DateTimeOffset? Next, DateTimeOffset? RetryFrom, string Result) Plan(
+        bool retry, DateTimeOffset occurrence, DateTimeOffset? regular, DateTimeOffset now, string result)
+    {
+        if (!retry || !ScheduleRules.Retryable(result)) return (regular, null, result);
+        if (now - occurrence >= RetryWindow) return (regular, null, result + " (gave up retrying after 24 h)");
+        var retryAt = now + RetryEvery;
+        if (regular is { } r && r <= retryAt) return (regular, null, result);
+        return (retryAt, occurrence, result);
     }
 
     /// <summary>The next moment after <paramref name="after"/> when the local clock shows <paramref name="time"/>.</summary>
