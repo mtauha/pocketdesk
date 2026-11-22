@@ -73,7 +73,8 @@ public static class WorkflowRules
                 "run" => !string.IsNullOrEmpty(s.WorkflowId),
                 "later" => s.Steps is { Count: > 0 } && s.Trigger is { } t
                     && ((t.Kind == "delay" && t.Seconds is >= 1 and <= ScheduleRules.MaxSeconds)
-                        || (t.Kind == "at" && !t.Daily && ScheduleRules.ParseTime(t.Time) is not null)),
+                        || (t.Kind == "at" && !t.Daily && ScheduleRules.ParseTime(t.Time) is not null))
+                    && t.Days is null, // a later step runs once
                 "stop" => true,
                 _ => false,
             };

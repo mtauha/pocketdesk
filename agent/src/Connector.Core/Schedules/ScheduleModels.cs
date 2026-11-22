@@ -9,7 +9,14 @@ namespace Connector.Core.Schedules;
 /// <c>at</c>: once at the next <see cref="Time"/> (laptop local time), or every day when <see cref="Daily"/> ·
 /// <c>every</c>: repeatedly, every <see cref="Seconds"/>.
 /// </summary>
-public sealed record ScheduleTrigger(string Kind, int? Seconds = null, string? Time = null, bool Daily = false);
+public sealed record ScheduleTrigger(string Kind, int? Seconds = null, string? Time = null, bool Daily = false, IReadOnlyList<int>? Days = null)
+{
+    /// <summary>The days it may run on (0 = Sunday), or null for any day (SPEC › schedule-days, r9).</summary>
+    public IReadOnlySet<DayOfWeek>? Allowed => Days is { Count: > 0 and < 7 } d ? d.Select(x => (DayOfWeek)x).ToHashSet() : null;
+
+    /// <summary>An <c>at</c> trigger that repeats: every day, or on chosen days.</summary>
+    public bool Repeats => Kind == "at" && (Daily || Days is { Count: > 0 });
+}
 
 /// <summary>
 /// What a schedule does. <c>control</c>: an app control (<see cref="AppId"/>, <see cref="Expect"/>,
@@ -66,9 +73,9 @@ public static class ScheduleRules
         if (t is null) return "bad-trigger";
         var triggerOk = t.Kind switch
         {
-            "delay" => t.Seconds is >= 1 and <= MaxSeconds,
-            "every" => t.Seconds is >= MinEverySeconds and <= MaxSeconds,
-            "at" => ParseTime(t.Time) is not null,
+            "delay" => t.Seconds is >= 1 and <= MaxSeconds && t.Days is null, // runs once
+            "every" => t.Seconds is >= MinEverySeconds and <= MaxSeconds && ValidDays(t.Days),
+            "at" => ParseTime(t.Time) is not null && ValidDays(t.Days),
             _ => false,
         };
         if (!triggerOk) return "bad-trigger";
@@ -79,6 +86,10 @@ public static class ScheduleRules
         if (a.IsWorkflow) return (a.WorkflowId is null) == (a.Steps is null) ? "bad-action" : null;
         return InvalidAction(a);
     }
+
+    /// <summary>No days (any day), or 1–7 distinct days 0–6.</summary>
+    public static bool ValidDays(IReadOnlyList<int>? days) =>
+        days is null || (days.Count is > 0 and <= 7 && days.All(d => d is >= 0 and <= 6) && days.Distinct().Count() == days.Count);
 
     /// <summary>Null when a single action (not a workflow) is valid.</summary>
     public static string? InvalidAction(ScheduleAction a) =>
@@ -139,8 +150,9 @@ public static class ScheduleClock
 
     public static DateTimeOffset First(ScheduleTrigger trigger, DateTimeOffset now, TimeZoneInfo zone) => trigger.Kind switch
     {
-        "delay" or "every" => now.AddSeconds(trigger.Seconds!.Value),
-        _ => NextAt(ScheduleRules.ParseTime(trigger.Time)!.Value, now, zone),
+        "delay" => now.AddSeconds(trigger.Seconds!.Value),
+        "every" => OnAllowedDay(now.AddSeconds(trigger.Seconds!.Value), trigger.Allowed, zone),
+        _ => NextAt(ScheduleRules.ParseTime(trigger.Time)!.Value, now, zone, trigger.Allowed),
     };
 
     /// <summary>After a run (or a missed run) that was due at <paramref name="due"/>: the next time, or null when done.</summary>
@@ -150,9 +162,10 @@ public static class ScheduleClock
         {
             case "every":
                 var next = due.AddSeconds(trigger.Seconds!.Value);
-                return next > now ? next : now.AddSeconds(trigger.Seconds!.Value); // never catch up in a burst
-            case "at" when trigger.Daily:
-                return NextAt(ScheduleRules.ParseTime(trigger.Time)!.Value, now > due ? now : due, zone);
+                next = next > now ? next : now.AddSeconds(trigger.Seconds!.Value); // never catch up in a burst
+                return OnAllowedDay(next, trigger.Allowed, zone);
+            case "at" when trigger.Repeats:
+                return NextAt(ScheduleRules.ParseTime(trigger.Time)!.Value, now > due ? now : due, zone, trigger.Allowed);
             default:
                 return null;
         }
@@ -173,18 +186,40 @@ public static class ScheduleClock
         return (retryAt, occurrence, result);
     }
 
-    /// <summary>The next moment after <paramref name="after"/> when the local clock shows <paramref name="time"/>.</summary>
-    public static DateTimeOffset NextAt(TimeSpan time, DateTimeOffset after, TimeZoneInfo zone)
+    /// <summary>
+    /// The next moment after <paramref name="after"/> when the local clock shows <paramref name="time"/>, on one of
+    /// <paramref name="days"/> (any day when null).
+    /// </summary>
+    public static DateTimeOffset NextAt(TimeSpan time, DateTimeOffset after, TimeZoneInfo zone, IReadOnlySet<DayOfWeek>? days = null)
     {
-        var local = TimeZoneInfo.ConvertTime(after, zone);
-        var date = local.Date;
-        for (var day = 0; day < 3; day++)
+        var date = TimeZoneInfo.ConvertTime(after, zone).Date;
+        for (var day = 0; day < 9; day++)
         {
             var wall = date.AddDays(day) + time;
-            if (zone.IsInvalidTime(wall)) wall = wall.AddHours(1); // skipped by a daylight-saving jump
-            var candidate = new DateTimeOffset(wall, zone.GetUtcOffset(wall));
+            if (days is not null && !days.Contains(wall.DayOfWeek)) continue;
+            var candidate = Local(wall, zone);
             if (candidate > after) return candidate;
         }
         throw new InvalidOperationException("No next occurrence.");
+    }
+
+    /// <summary><paramref name="at"/> if it falls on an allowed day (laptop time), else 00:00 of the next allowed day.</summary>
+    public static DateTimeOffset OnAllowedDay(DateTimeOffset at, IReadOnlySet<DayOfWeek>? days, TimeZoneInfo zone)
+    {
+        if (days is null) return at;
+        var local = TimeZoneInfo.ConvertTime(at, zone);
+        if (days.Contains(local.DayOfWeek)) return at;
+        for (var day = 1; day < 8; day++)
+        {
+            var date = local.Date.AddDays(day);
+            if (days.Contains(date.DayOfWeek)) return Local(date, zone);
+        }
+        throw new InvalidOperationException("No allowed day.");
+    }
+
+    private static DateTimeOffset Local(DateTime wall, TimeZoneInfo zone)
+    {
+        if (zone.IsInvalidTime(wall)) wall = wall.AddHours(1); // skipped by a daylight-saving jump
+        return new DateTimeOffset(wall, zone.GetUtcOffset(wall));
     }
 }

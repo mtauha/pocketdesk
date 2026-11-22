@@ -3,6 +3,7 @@ import { createSchedule, duration, isInputAction, useWakePolicy, wakeWarning, ty
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
 import { Switch } from '../ui/Switch'
+import { DayPicker } from './DayPicker'
 import { InputActionEditor } from './InputActionEditor'
 import { buildTrigger, inputLabel, inputProblem, type Mode } from './schedule-logic'
 
@@ -27,7 +28,10 @@ export function ScheduleSheet({ label, action, initial, onDone, onCancel }: {
   const [m, setM] = useState(secs !== null ? part(Math.floor((secs % 3600) / 60)) : '5')
   const [s, setS] = useState(secs !== null ? part(secs % 60) : '')
   const [time, setTime] = useState(initial?.kind === 'at' ? initial.time : '')
-  const [daily, setDaily] = useState(initial?.kind === 'at' && initial.daily)
+  // At: no days = once. Every: all days unless limited.
+  const all = [0, 1, 2, 3, 4, 5, 6]
+  const [atDays, setAtDays] = useState<number[]>(initial?.kind === 'at' ? (initial.days?.length ? initial.days : initial.daily ? all : []) : [])
+  const [everyDays, setEveryDays] = useState<number[]>(initial?.kind === 'every' && initial.days?.length ? initial.days : all)
   const [wake, setWake] = useState(initial?.wake === true)
   const [retry, setRetry] = useState(initial?.retry === true)
   const wakeNote = wakeWarning(useWakePolicy(wake).data)
@@ -39,7 +43,7 @@ export function ScheduleSheet({ label, action, initial, onDone, onCancel }: {
   const [input, setInput] = useState<InputScheduleAction | null>(isInputAction(action) ? action : null)
   const title = input ? inputLabel(input) : label
   const what = input ? inputProblem(input) : null
-  const trigger = buildTrigger(mode, h, m, s, time, daily)
+  const trigger = buildTrigger(mode, h, m, s, time, mode === 'at' ? atDays : everyDays)
   const problem = what ?? (typeof trigger === 'string' ? trigger : null)
 
   async function save() {
@@ -95,11 +99,8 @@ export function ScheduleSheet({ label, action, initial, onDone, onCancel }: {
       {mode === 'at' ? (
         <div className="space-y-3">
           <input type="time" step={1} value={time} onChange={(e) => setTime(e.target.value)} aria-label="Time on the laptop" className={field} />
-          <label className="flex items-center gap-3 px-1">
-            <span className="flex-1 text-[16px]">Every day</span>
-            <Switch label="Every day" checked={daily} onChange={setDaily} />
-          </label>
-          <p className="px-1 text-xs text-muted">Laptop time. If it’s already past today, it runs tomorrow.</p>
+          <DayPicker days={atDays} onChange={setAtDays} emptyText="Once — pick days to repeat it." />
+          <p className="px-1 text-xs text-muted">Laptop time. If it’s already past for today, the next chosen day.</p>
         </div>
       ) : (
         <div>
@@ -124,6 +125,7 @@ export function ScheduleSheet({ label, action, initial, onDone, onCancel }: {
             ))}
           </div>
           <p className="mt-2 px-1 text-xs text-muted">{mode === 'every' ? 'Repeats until you pause or delete it.' : 'Runs once.'}</p>
+          {mode === 'every' && <div className="mt-3"><DayPicker days={everyDays} onChange={setEveryDays} emptyText="Pick at least one day." /></div>}
         </div>
       )}
 

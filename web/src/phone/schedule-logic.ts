@@ -8,9 +8,17 @@ import type { Control, ControlAction } from '../lib/api/windows'
 
 export type Mode = 'delay' | 'at' | 'every'
 
-/** The trigger the form describes, or why it isn't valid yet. Pure, so it's tested on its own. */
-export function buildTrigger(mode: Mode, h: string, m: string, s: string, time: string, daily: boolean): ScheduleTrigger | string {
-  if (mode === 'at') return /^\d{2}:\d{2}(:\d{2})?$/.test(time) ? { kind: 'at', time, daily } : 'Pick a time.'
+/**
+ * The trigger the form describes, or why it isn't valid yet. Pure, so it's tested on its own. `days` (r9): on *At*,
+ * none = once and all seven = every day; on *Every*, the days it may run on (all seven = any day).
+ */
+export function buildTrigger(mode: Mode, h: string, m: string, s: string, time: string, days: number[]): ScheduleTrigger | string {
+  const some = days.length > 0 && days.length < 7 ? [...days].sort((a, b) => a - b) : null
+  if (mode === 'at') {
+    if (!/^\d{2}:\d{2}(:\d{2})?$/.test(time)) return 'Pick a time.'
+    return some ? { kind: 'at', time, daily: false, days: some } : { kind: 'at', time, daily: days.length === 7 }
+  }
+  if (mode === 'every' && days.length === 0) return 'Pick at least one day.'
   const n = (v: string) => (v.trim() === '' ? 0 : Number(v))
   const parts = [n(h), n(m), n(s)]
   if (parts.some((p) => !Number.isInteger(p) || p < 0)) return 'Use whole numbers.'
@@ -18,7 +26,7 @@ export function buildTrigger(mode: Mode, h: string, m: string, s: string, time: 
   if (seconds > MAX_SECONDS) return 'At most 7 days.'
   if (mode === 'every' && seconds < MIN_EVERY_SECONDS) return `At least every ${MIN_EVERY_SECONDS} seconds.`
   if (seconds < 1) return 'Set how long to wait.'
-  return { kind: mode, seconds }
+  return mode === 'every' && some ? { kind: mode, seconds, days: some } : { kind: mode, seconds }
 }
 
 /** How long before a run the pill appears. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countdown, describeTrigger, duration, scheduleStatus, wakeWarning, type Schedule } from '../lib/api/schedules'
+import { countdown, describeDays, describeTrigger, duration, scheduleStatus, wakeWarning, type Schedule } from '../lib/api/schedules'
 import type { Control } from '../lib/api/windows'
 import { buildTrigger, inputLabel, inputProblem, scheduleFor, upcoming } from './schedule-logic'
 
@@ -9,23 +9,60 @@ const base: Schedule = {
   wake: false, retry: false, retryFrom: null,
 }
 const at = (iso: string) => Date.parse(iso)
+const ALL = [0, 1, 2, 3, 4, 5, 6]
 
 describe('buildTrigger', () => {
   it('turns hours, minutes and seconds into one delay or interval', () => {
-    expect(buildTrigger('delay', '1', '30', '5', '', false)).toEqual({ kind: 'delay', seconds: 5405 })
-    expect(buildTrigger('every', '', '', '10', '', false)).toEqual({ kind: 'every', seconds: 10 })
+    expect(buildTrigger('delay', '1', '30', '5', '', [])).toEqual({ kind: 'delay', seconds: 5405 })
+    expect(buildTrigger('every', '', '', '10', '', ALL)).toEqual({ kind: 'every', seconds: 10 })
   })
 
   it('explains what is missing instead of building a bad trigger', () => {
-    expect(buildTrigger('delay', '', '', '', '', false)).toBe('Set how long to wait.')
-    expect(buildTrigger('every', '', '', '5', '', false)).toMatch(/at least every 10 seconds/i)
-    expect(buildTrigger('delay', '200', '', '', '', false)).toBe('At most 7 days.')
-    expect(buildTrigger('at', '', '', '', '', false)).toBe('Pick a time.')
+    expect(buildTrigger('delay', '', '', '', '', [])).toBe('Set how long to wait.')
+    expect(buildTrigger('every', '', '', '5', '', ALL)).toMatch(/at least every 10 seconds/i)
+    expect(buildTrigger('delay', '200', '', '', '', [])).toBe('At most 7 days.')
+    expect(buildTrigger('at', '', '', '', '', [])).toBe('Pick a time.')
   })
 
   it('takes a clock time, once or every day', () => {
-    expect(buildTrigger('at', '', '', '', '18:30:15', true)).toEqual({ kind: 'at', time: '18:30:15', daily: true })
-    expect(buildTrigger('at', '', '', '', '07:05', false)).toEqual({ kind: 'at', time: '07:05', daily: false })
+    expect(buildTrigger('at', '', '', '', '18:30:15', ALL)).toEqual({ kind: 'at', time: '18:30:15', daily: true })
+    expect(buildTrigger('at', '', '', '', '07:05', [])).toEqual({ kind: 'at', time: '07:05', daily: false })
+  })
+})
+
+describe('days (r9)', () => {
+  it('names the usual sets', () => {
+    expect(describeDays([0, 1, 2, 3, 4, 5, 6])).toBe('Every day')
+    expect(describeDays([5, 1, 3, 2, 4])).toBe('Weekdays')
+    expect(describeDays([6, 0])).toBe('Weekends')
+  })
+
+  it('turns three or more days in a row into a range, even across the weekend', () => {
+    expect(describeDays([1, 2, 3])).toBe('Mon–Wed')
+    expect(describeDays([1, 2, 3, 5])).toBe('Mon–Wed, Fri')
+    expect(describeDays([5, 6, 0])).toBe('Fri–Sun')
+    expect(describeDays([6, 0, 1])).toBe('Sat–Mon')
+    expect(describeDays([3, 6, 0, 1])).toBe('Wed, Sat–Mon')
+    expect(describeDays([1, 2, 3, 4, 5, 6])).toBe('Mon–Sat')
+  })
+
+  it('lists the rest, Monday first', () => {
+    expect(describeDays([5, 1, 3])).toBe('Mon, Wed, Fri')
+    expect(describeDays([1, 2])).toBe('Mon, Tue')
+    expect(describeDays([0])).toBe('Sun')
+  })
+
+  it('builds triggers from the picker', () => {
+    expect(buildTrigger('at', '', '', '', '09:00', [5, 1])).toEqual({ kind: 'at', time: '09:00', daily: false, days: [1, 5] })
+    expect(buildTrigger('at', '', '', '', '09:00', [])).toEqual({ kind: 'at', time: '09:00', daily: false })
+    expect(buildTrigger('every', '', '10', '', '', [1, 2, 3, 4, 5])).toEqual({ kind: 'every', seconds: 600, days: [1, 2, 3, 4, 5] })
+    expect(buildTrigger('every', '', '10', '', '', [])).toBe('Pick at least one day.')
+  })
+
+  it('says the days in the schedule list', () => {
+    expect(describeTrigger({ kind: 'at', time: '18:00', daily: false, days: [1, 2, 3, 4, 5] })).toBe('Weekdays at 18:00:00')
+    expect(describeTrigger({ kind: 'at', time: '07:30', daily: false, days: [1, 2, 3] })).toBe('Mon–Wed at 07:30:00')
+    expect(describeTrigger({ kind: 'every', seconds: 600, days: [6, 0] })).toBe('Every 10 min · Weekends')
   })
 })
 

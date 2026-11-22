@@ -7,10 +7,50 @@ import type { Step } from './workflows'
 
 /** Schedules (SPEC › schedules): managed here, run by the laptop agent even while the phone is away. */
 
+/** `days`: 0 = Sunday … 6 = Saturday, laptop time (r9). Missing = any day; on `at` it makes the time repeat. */
 export type ScheduleTrigger =
   | { kind: 'delay'; seconds: number }
-  | { kind: 'at'; time: string; daily: boolean }
-  | { kind: 'every'; seconds: number }
+  | { kind: 'at'; time: string; daily: boolean; days?: number[] | null }
+  | { kind: 'every'; seconds: number; days?: number[] | null }
+
+/** Monday first, as the phone shows a week. */
+export const WEEK = [
+  { day: 1, short: 'Mon' }, { day: 2, short: 'Tue' }, { day: 3, short: 'Wed' }, { day: 4, short: 'Thu' },
+  { day: 5, short: 'Fri' }, { day: 6, short: 'Sat' }, { day: 0, short: 'Sun' },
+] as const
+export const WEEKDAYS = [1, 2, 3, 4, 5] as const
+export const WEEKENDS = [6, 0] as const
+
+/**
+ * Days in words: "Every day", "Weekdays", "Weekends", a range for three or more days in a row ("Mon–Wed", also
+ * across the week's end: "Sat–Mon"), otherwise a list, Monday first ("Mon, Wed, Fri").
+ */
+export function describeDays(days: readonly number[]): string {
+  const set = new Set(days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))
+  if (set.size === 0) return ''
+  if (set.size === 7) return 'Every day'
+  if (set.size === 5 && WEEKDAYS.every((d) => set.has(d))) return 'Weekdays'
+  if (set.size === 2 && WEEKENDS.every((d) => set.has(d))) return 'Weekends'
+  const on = WEEK.map((w) => set.has(w.day))
+  // Start on Monday — unless a run of days wraps from Sunday into Monday; then start after the first free day.
+  const start = on[0] && on[6] ? on.findIndex((x) => !x) + 1 : 0
+  const runs: string[][] = []
+  let run: string[] = []
+  for (let i = 0; i < 7; i++) {
+    const k = (start + i) % 7
+    if (on[k]) run.push(WEEK[k]!.short)
+    else if (run.length) { runs.push(run); run = [] }
+  }
+  if (run.length) runs.push(run)
+  return runs.map((r) => (r.length >= 3 ? `${r[0]}–${r[r.length - 1]}` : r.join(', '))).join(', ')
+}
+
+/** The days a trigger runs on, or null for any day. */
+export function triggerDays(t: ScheduleTrigger): number[] | null {
+  if (t.kind === 'delay') return null
+  if (t.days && t.days.length > 0 && t.days.length < 7) return t.days
+  return null
+}
 
 /** Per-schedule options (r8): wake the laptop for it, keep retrying until it works. Both off by default. */
 export interface ScheduleFlags { wake?: boolean; retry?: boolean }
@@ -111,8 +151,11 @@ export function countdown(seconds: number): string {
 export function describeTrigger(t: ScheduleTrigger): string {
   switch (t.kind) {
     case 'delay': return `Once, ${duration(t.seconds)} after it was set`
-    case 'at': return `${t.daily ? 'Every day' : 'Once'} at ${t.time.length === 5 ? `${t.time}:00` : t.time}`
-    case 'every': return `Every ${duration(t.seconds)}`
+    case 'at': {
+      const when = triggerDays(t) ? describeDays(triggerDays(t)!) : t.daily || (t.days?.length ?? 0) === 7 ? 'Every day' : 'Once'
+      return `${when} at ${t.time.length === 5 ? `${t.time}:00` : t.time}`
+    }
+    case 'every': return `Every ${duration(t.seconds)}${triggerDays(t) ? ` · ${describeDays(triggerDays(t)!)}` : ''}`
   }
 }
 

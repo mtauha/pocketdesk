@@ -78,6 +78,25 @@ describe('readWorkflowDoc', () => {
     expect(err({ steps: [{ kind: 'later', trigger: { kind: 'at', time: '09:00', daily: true }, steps: [{ kind: 'stop' }] }] })).toMatch(/runs once/)
   })
 
+  it('reads days on a schedule and writes them back the way people write them', () => {
+    const wk = readWorkflowDoc({ steps: [{ kind: 'stop' }], schedule: { kind: 'at', time: '18:00', days: 'weekdays' } }, names)
+    expect(wk.schedule).toEqual({ kind: 'at', time: '18:00', daily: false, days: [1, 2, 3, 4, 5] })
+    expect(toJson(wk, names)).toContain('"days": "weekdays"')
+    const some = readWorkflowDoc({ steps: [{ kind: 'stop' }], schedule: { kind: 'every', seconds: '10m', days: ['wed', 'Monday', 'tue'] } }, names)
+    expect(some.schedule).toEqual({ kind: 'every', seconds: 600, days: [1, 2, 3] })
+    expect(toJson(some, names)).toContain('"mon",')
+    expect(readWorkflowDoc({ steps: [{ kind: 'stop' }], schedule: { kind: 'at', time: '07:00', days: 'every day' } }, names).schedule)
+      .toEqual({ kind: 'at', time: '07:00', daily: true })
+    expect(() => readWorkflowDoc({ steps: [{ kind: 'stop' }], schedule: { kind: 'delay', seconds: 60, days: 'weekends' } }, names)).toThrow(/runs once/)
+    expect(() => readWorkflowDoc({ steps: [{ kind: 'stop' }], schedule: { kind: 'at', time: '07:00', days: ['mon', 'funday'] } }, names)).toThrow(/days\[1\]/)
+  })
+
+  it('conditions on days read naturally', () => {
+    const doc = readWorkflowDoc({ steps: [{ kind: 'if', when: { kind: 'days', days: 'weekends' }, then: [{ kind: 'stop' }] }] }, names)
+    expect(describeStep(doc.steps[0]!, names)).toBe('If it’s the weekend')
+    expect(describeStep({ kind: 'if', when: { kind: 'days', days: [1, 2, 3], not: true }, then: [], else: [] }, names)).toBe('If it’s not Mon–Wed')
+  })
+
   it('reads wake and retry on the schedule', () => {
     const doc = readWorkflowDoc({ steps: [{ kind: 'stop' }], schedule: { kind: 'at', time: '07:00', daily: true, wake: true, retry: true } }, names)
     expect(doc.schedule).toEqual({ kind: 'at', time: '07:00', daily: true, wake: true, retry: true })

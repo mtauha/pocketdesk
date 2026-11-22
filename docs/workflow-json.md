@@ -99,7 +99,7 @@ Every condition has `"kind"` and an optional `"not": true`, which turns the answ
 | `locked` | none | The laptop is at the lock screen. |
 | `window` | `text` (1 – 1000) | The title of the window in front contains `text`, ignoring case. Needs Mouse & keyboard. |
 | `time` | `from`, `to`: time | Laptop time is `from` or later and before `to`. If `from` is later than `to`, the window wraps past midnight (`22:00` → `06:00`). If they are equal, it's never true. |
-| `days` | `days`: list of `0`–`6` (0 = Sunday) or day names (only the first three letters count: `"mon"`, `"Monday"`) | Today, in laptop time, is one of these days. No repeats. |
+| `days` | `days`: `"weekdays"`, `"weekends"`, `"every day"`, or a list of `0`–`6` (0 = Sunday) or day names (only the first three letters count: `"mon"`, `"Monday"`) | Today, in laptop time, is one of these days. No repeats. |
 | `last-ok` | none | The most recent step that can fail worked (see 2.3). True before any such step. |
 
 ### 1.7 Limits
@@ -115,6 +115,11 @@ Every condition has `"kind"` and an optional `"not": true`, which turns the answ
 | `delay` | `seconds`: duration 1 s – 7 d. Runs once, that long after you schedule it. |
 | `at` | `time`; `daily` (false). Runs once at the next occurrence, or every day if `daily`. |
 | `every` | `seconds`: duration 10 s – 7 d. Repeats. |
+
+**Days** (`at` and `every`): `"days"` is `"weekdays"`, `"weekends"`, `"every day"`, or a list of day names or numbers (`["mon", "wed"]`, `[1, 3]`, where 0 = Sunday). Laptop time.
+- `at` with days repeats at that time on those days. Without days it runs once, unless `daily` is true.
+- `every` with days only runs on those days. A time that lands on another day moves to 00:00 of the next chosen day.
+- On the phone, days read as "Weekdays", "Weekends", "Every day", a range for three or more days in a row ("Mon–Wed", "Sat–Mon"), or a list ("Mon, Wed, Fri").
 
 Both kinds also take two options, off unless written:
 - `"wake": true`: wake the laptop for it (see 2.9).
@@ -233,13 +238,12 @@ Settings → **Workflow export** → *Export* → *Copy* or *Save file…*. Open
 {
   "name": "Clock out",
   "steps": [
-    { "kind": "if", "when": { "kind": "days", "days": ["sat", "sun"] }, "then": [ { "kind": "stop" } ] },
     { "kind": "wait-until", "seconds": "10m",
       "when": { "kind": "control", "app": "Workfolio", "expect": { "type": "Button", "name": "Clock out", "ancestorPath": "Main" }, "test": "enabled" } },
     { "kind": "do", "action": { "kind": "control", "app": "Workfolio", "expect": { "type": "Button", "name": "Clock out", "ancestorPath": "Main" }, "action": "invoke" } },
     { "kind": "do", "action": { "kind": "system", "name": "lock" } }
   ],
-  "schedule": { "kind": "at", "time": "18:00", "daily": true }
+  "schedule": { "kind": "at", "time": "18:00", "days": "weekdays" }
 }
 ```
 

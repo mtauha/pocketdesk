@@ -1,4 +1,4 @@
-import { duration, MAX_SCROLL_NOTCHES, MAX_SECONDS, MAX_TEXT, MIN_EVERY_SECONDS, systemActionLabels, type ScheduleSpec, type SystemActionName } from '../lib/api/schedules'
+import { describeDays, duration, MAX_SCROLL_NOTCHES, MAX_SECONDS, MAX_TEXT, MIN_EVERY_SECONDS, systemActionLabels, type ScheduleSpec, type SystemActionName } from '../lib/api/schedules'
 import type { ControlAction } from '../lib/api/windows'
 import { LIMITS, type Condition, type ControlTest, type LaterTrigger, type Step, type StepAction } from '../lib/api/workflows'
 import { inputLabel, inputProblem } from './schedule-logic'
@@ -186,7 +186,11 @@ export function describeCondition(c: Condition, names: Names): string {
     case 'locked': return `the laptop is ${not ? 'unlocked' : 'locked'}`
     case 'window': return `the front window ${not ? 'doesn’t mention' : 'mentions'} “${c.text}”`
     case 'time': return `it’s ${not ? 'not ' : ''}between ${c.from} and ${c.to}`
-    case 'days': return `it’s ${not ? 'not ' : ''}${[...c.days].sort().map((d) => dayNames[d]).join(', ')}`
+    case 'days': {
+      const words = describeDays(c.days)
+      const what = words === 'Weekdays' ? 'a weekday' : words === 'Weekends' ? 'the weekend' : words === 'Every day' ? 'any day' : words
+      return `it’s ${not ? 'not ' : ''}${what}`
+    }
     case 'last-ok': return not ? 'the last step failed' : 'the last step worked'
   }
 }
@@ -487,12 +491,7 @@ export function readWorkflowDoc(value: unknown, names: Names): WorkflowDoc {
       case 'time': { const o = fields(v, path, ['kind', 'not', 'from', 'to']); return { kind, from: time(o.from, `${path}.from`), to: time(o.to, `${path}.to`), ...not(o) } }
       case 'days': {
         const o = fields(v, path, ['kind', 'not', 'days'])
-        if (!Array.isArray(o.days) || o.days.length === 0) return bad(`${path}.days`, 'should be a list like ["mon", "fri"] or [1, 5].')
-        const days = o.days.map((d, i) => {
-          const n = typeof d === 'string' ? dayNames.findIndex((x) => x.toLowerCase() === d.slice(0, 3).toLowerCase()) : d
-          return int(n, `${path}.days[${i}]`, 0, 6)
-        })
-        if (new Set(days).size !== days.length) bad(`${path}.days`, 'has the same day twice.')
+        const days = dayList(o.days, `${path}.days`)
         return { kind, days, ...not(o) }
       }
       default: { const o = fields(v, path, ['kind', 'not']); return { kind, ...not(o) } }
@@ -545,13 +544,33 @@ export function readWorkflowDoc(value: unknown, names: Names): WorkflowDoc {
     }
   }
 
+  /** Days as a list of names or numbers, or "weekdays" / "weekends" / "every day". */
+  function dayList(v: unknown, path: string): number[] {
+    if (typeof v === 'string') {
+      const word = v.trim().toLowerCase().replace(/[\s_-]+/g, ' ')
+      if (word === 'weekdays') return [1, 2, 3, 4, 5]
+      if (word === 'weekends' || word === 'weekend') return [0, 6]
+      if (word === 'every day' || word === 'everyday' || word === 'daily') return [0, 1, 2, 3, 4, 5, 6]
+    }
+    if (!Array.isArray(v) || v.length === 0) return bad(path, 'should be "weekdays", "weekends", "every day", or a list like ["mon", "fri"] or [1, 5].')
+    const days = v.map((d, i) => {
+      const n = typeof d === 'string' ? dayNames.findIndex((x) => x.toLowerCase() === d.trim().slice(0, 3).toLowerCase()) : d
+      return int(n, `${path}[${i}]`, 0, 6)
+    })
+    if (new Set(days).size !== days.length) bad(path, 'has the same day twice.')
+    return days
+  }
+
   function schedule(v: unknown, path: string): ScheduleSpec {
-    const o = fields(v, path, ['kind', 'seconds', 'time', 'daily', 'wake', 'retry'])
+    const o = fields(v, path, ['kind', 'seconds', 'time', 'daily', 'days', 'wake', 'retry'])
     const kind = pick(o.kind, `${path}.kind`, ['delay', 'at', 'every'] as const)
     const flag = (k: 'wake' | 'retry') => (o[k] === undefined ? {} : typeof o[k] === 'boolean' ? (o[k] ? { [k]: true } : {}) : bad(`${path}.${k}`, 'should be true or false.'))
     const flags = { ...flag('wake'), ...flag('retry') }
-    if (kind === 'at') return { kind, time: time(o.time, `${path}.time`), daily: o.daily === true, ...flags }
-    return { kind, seconds: seconds(o.seconds, `${path}.seconds`, kind === 'every' ? MIN_EVERY_SECONDS : 1, MAX_SECONDS), ...flags }
+    if (kind === 'delay' && o.days !== undefined) bad(`${path}.days`, 'a delay runs once; use "at" or "every" to pick days.')
+    const all = o.days === undefined ? null : dayList(o.days, `${path}.days`).sort((a, b) => a - b)
+    const days = all && all.length < 7 ? { days: all } : {}
+    if (kind === 'at') return { kind, time: time(o.time, `${path}.time`), daily: o.daily === true || all?.length === 7, ...days, ...flags }
+    return { kind, seconds: seconds(o.seconds, `${path}.seconds`, kind === 'every' ? MIN_EVERY_SECONDS : 1, MAX_SECONDS), ...(kind === 'every' ? days : {}), ...flags }
   }
 
   try {
@@ -609,7 +628,16 @@ export function toJson(doc: WorkflowDoc, names: Names): string {
       case 'stop': return { kind: s.kind }
     }
   }
-  const schedule = doc.schedule && (doc.schedule.kind === 'at' ? doc.schedule : { ...doc.schedule, seconds: formatDuration(doc.schedule.seconds) })
+  // Days read as people write them: "weekdays", "weekends", or day names.
+  const dayWords = (days: number[] | null | undefined) => {
+    if (!days?.length || days.length === 7) return undefined
+    const words = describeDays(days)
+    return words === 'Weekdays' ? 'weekdays' : words === 'Weekends' ? 'weekends' : [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => dayNames[d]!.toLowerCase())
+  }
+  const s = doc.schedule
+  const schedule = s && (s.kind === 'at'
+    ? { ...s, days: dayWords(s.days) }
+    : s.kind === 'every' ? { ...s, seconds: formatDuration(s.seconds), days: dayWords(s.days) } : { ...s, seconds: formatDuration(s.seconds) })
   return JSON.stringify({ name: doc.name, steps: doc.steps.map(step), ...(schedule ? { schedule } : {}) }, null, 2)
 }
 
