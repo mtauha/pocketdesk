@@ -12,7 +12,7 @@ namespace Connector.Core.Schedules;
 /// </summary>
 public sealed class ScheduleRunner(
     ScheduleStore store, AllowlistStore allowlist, RemoteAccessState remote, AuditLog audit, TimeProvider time, LaptopActions laptop,
-    WorkflowEngine engine, WorkflowStore library, ScheduleReminders reminders, ScheduleWake wake)
+    WorkflowEngine engine, WorkflowStore library, ScheduleReminders reminders, ScheduleWake wake, ScheduleChains chains)
     : BackgroundService
 {
     /// <summary>Clock times are the laptop's. Tests pin a zone.</summary>
@@ -29,6 +29,7 @@ public sealed class ScheduleRunner(
         lock (_gate)
         {
             var now = time.GetUtcNow();
+            chains.PlanBefore(now);
             var handled = 0;
             foreach (var s in store.All().Where(s => s.Enabled && s.NextRun is { } next && next <= now))
             {
@@ -41,7 +42,8 @@ public sealed class ScheduleRunner(
                 var regular = ScheduleClock.After(s.Trigger, occurrence, after, Zone);
                 // A workflow's result comes when it ends; the engine plans its retry then.
                 var (next, retryFrom, recorded) = steps is null ? ScheduleClock.Plan(s.Retry, occurrence, regular, after, result) : (regular, null, result);
-                store.Record(s.Id, after, recorded, next, ran, retryFrom);
+                store.Record(s.Id, after, recorded, next, ran, retryFrom, waits: s.Trigger.Chained);
+                if (ran && steps is null) chains.Finished(s.Id, result, after);
                 audit.Write("schedule.run", s.Label, recorded + (retryFrom is null ? "" : "; retrying in a minute"));
                 if (steps is not null && engine.Start(s.Label, steps, s.Id, occurrence) is null)
                 {

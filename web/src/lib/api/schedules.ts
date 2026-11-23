@@ -12,6 +12,16 @@ export type ScheduleTrigger =
   | { kind: 'delay'; seconds: number }
   | { kind: 'at'; time: string; daily: boolean; days?: number[] | null }
   | { kind: 'every'; seconds: number; days?: number[] | null }
+  /** r10: `seconds` (0 = straight away) after each run of another schedule ends; only when it worked if `onlyIfOk`. */
+  | { kind: 'after'; scheduleId: string; seconds?: number | null; onlyIfOk?: boolean }
+  /** r10: `seconds` before each run of another schedule. */
+  | { kind: 'before'; scheduleId: string; seconds: number }
+
+/** Runs around another schedule's runs rather than by the clock. */
+export const isChained = (t: ScheduleTrigger): t is Extract<ScheduleTrigger, { kind: 'after' | 'before' }> => t.kind === 'after' || t.kind === 'before'
+
+/** Runs more than once, so days can be skipped (r10). */
+export const recurs = (t: ScheduleTrigger) => t.kind === 'every' || isChained(t) || (t.kind === 'at' && (t.daily || (t.days?.length ?? 0) > 0))
 
 /** Monday first, as the phone shows a week. */
 export const WEEK = [
@@ -47,7 +57,7 @@ export function describeDays(days: readonly number[]): string {
 
 /** The days a trigger runs on, or null for any day. */
 export function triggerDays(t: ScheduleTrigger): number[] | null {
-  if (t.kind === 'delay') return null
+  if (t.kind !== 'at' && t.kind !== 'every') return null
   if (t.days && t.days.length > 0 && t.days.length < 7) return t.days
   return null
 }
@@ -94,6 +104,8 @@ export interface Schedule {
   retry: boolean
   /** Set while a failed or late run is being tried again: the time that run was due. */
   retryFrom: string | null
+  /** r10: runs before this (laptop midnight) are skipped. */
+  skipUntil?: string | null
 }
 
 /** Windows' "Allow wake timers" setting, on mains and on battery. */
@@ -127,6 +139,33 @@ export function wakeWarning(p: WakePolicy | undefined): string | null {
 export const pauseSchedule = (id: string) => api.post<{ ok: true }>(`/schedules/${encodeURIComponent(id)}/pause`, {})
 export const resumeSchedule = (id: string) => withStepUp<{ ok: true }>('POST', `/schedules/${encodeURIComponent(id)}/resume`, {})
 export const deleteSchedule = (id: string) => api.post<{ ok: true }>(`/schedules/${encodeURIComponent(id)}/delete`, {})
+/** Skips today and the next `days` − 1 days (1 = today only). Only takes runs away, so no Face ID. */
+export const skipSchedule = (id: string, days: number) => api.post<{ ok: true }>(`/schedules/${encodeURIComponent(id)}/skip`, { days })
+/** Puts the skipped runs back: Face ID, like resuming. */
+export const unskipSchedule = (id: string) => withStepUp<{ ok: true }>('POST', `/schedules/${encodeURIComponent(id)}/unskip`, {})
+
+/**
+ * The skip choices from `today` (0 = Sunday): "Today" (1 day), then "Until <day>" for each of the next six days
+ * after tomorrow — the day named is the one it runs again.
+ */
+export function skipChoices(today: number): { days: number; label: string }[] {
+  const name = (d: number) => WEEK.find((w) => w.day === d)!.short
+  return [
+    { days: 1, label: 'Today' },
+    ...[2, 3, 4, 5, 6, 7].map((n) => ({ days: n, label: n === 7 ? `Until next ${name(today)}` : `Until ${name((today + n) % 7)}` })),
+  ]
+}
+
+/** "Skipped today" / "Skipped until Mon", or null when it isn't skipping at `now`. */
+export function skipText(s: Pick<Schedule, 'skipUntil'>, now: number): string | null {
+  if (!s.skipUntil || Date.parse(s.skipUntil) <= now) return null
+  const until = new Date(s.skipUntil)
+  const tomorrow = new Date(now)
+  tomorrow.setHours(0, 0, 0, 0)
+  tomorrow.setDate(tomorrow.getDate() + 1)
+  if (until.getTime() <= tomorrow.getTime()) return 'Skipped today'
+  return `Skipped until ${WEEK.find((w) => w.day === until.getDay())!.short}`
+}
 
 // ---- words ---------------------------------------------------------------------------------------------
 
@@ -148,8 +187,18 @@ export function countdown(seconds: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`
 }
 
-export function describeTrigger(t: ScheduleTrigger): string {
+/** `nameOf` finds another schedule's label (for *after* / *before*). */
+export function describeTrigger(t: ScheduleTrigger, nameOf?: (id: string) => string | undefined): string {
+  const other = () => {
+    const name = isChained(t) ? nameOf?.(t.scheduleId) : undefined
+    return name ? `“${name}”` : 'a deleted schedule'
+  }
   switch (t.kind) {
+    case 'after': {
+      const when = t.seconds ? `${duration(t.seconds)} after` : 'Right after'
+      return `${when} ${other()}${t.onlyIfOk ? ' · if it worked' : ''}`
+    }
+    case 'before': return `${duration(t.seconds)} before ${other()}`
     case 'delay': return `Once, ${duration(t.seconds)} after it was set`
     case 'at': {
       const when = triggerDays(t) ? describeDays(triggerDays(t)!) : t.daily || (t.days?.length ?? 0) === 7 ? 'Every day' : 'Once'
@@ -182,9 +231,11 @@ export function scheduleStatus(s: Schedule, now: number): string {
   }
   if (s.enabled && s.nextRun) {
     const left = (Date.parse(s.nextRun) - now) / 1000
-    return left <= 0 ? 'Running now…' : `Next in ${left < 60 ? countdown(left) : duration(Math.round(left))}`
+    const skip = skipText(s, now)
+    return left <= 0 ? 'Running now…' : `${skip ? `${skip} · next` : 'Next'} in ${left < 60 ? countdown(left) : duration(Math.round(left))}`
   }
-  if (!s.enabled && s.nextRun) return 'Paused'
+  if (s.enabled && isChained(s.trigger)) return skipText(s, now) ?? 'Waiting for the other schedule'
+  if (!s.enabled && (s.nextRun || isChained(s.trigger))) return 'Paused'
   if (s.lastResult === 'ok') return 'Done'
   if (s.lastResult?.startsWith('missed')) return 'Missed — the laptop was asleep'
   return s.lastResult ? `Ended: ${s.lastResult.replace(/^(fail|skipped): /, '')}` : 'Ended'

@@ -1,5 +1,8 @@
 import { useState } from 'react'
-import { createSchedule, duration, isInputAction, useWakePolicy, wakeWarning, type InputScheduleAction, type ScheduleAction, type ScheduleSpec } from '../lib/api/schedules'
+import {
+  createSchedule, describeTrigger, duration, isChained, isInputAction, useSchedules, useWakePolicy, wakeWarning,
+  type InputScheduleAction, type ScheduleAction, type ScheduleSpec,
+} from '../lib/api/schedules'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
 import { Switch } from '../ui/Switch'
@@ -8,9 +11,11 @@ import { InputActionEditor } from './InputActionEditor'
 import { buildTrigger, inputLabel, inputProblem, type Mode } from './schedule-logic'
 
 const modes: { id: Mode; label: string }[] = [
-  { id: 'delay', label: 'After' },
+  { id: 'delay', label: 'In' },
   { id: 'at', label: 'At' },
   { id: 'every', label: 'Every' },
+  { id: 'after', label: 'After' },
+  { id: 'before', label: 'Before' },
 ]
 
 /**
@@ -21,7 +26,7 @@ export function ScheduleSheet({ label, action, initial, onDone, onCancel }: {
   label: string; action: ScheduleAction; initial?: ScheduleSpec; onDone: (message: string) => void; onCancel: () => void
 }) {
   // A trigger written in the workflow JSON fills the form in; it's still approved here.
-  const secs = initial && initial.kind !== 'at' ? initial.seconds : null
+  const secs = initial && initial.kind !== 'at' ? initial.seconds ?? 0 : null
   const part = (n: number) => (n ? String(n) : '')
   const [mode, setMode] = useState<Mode>(initial?.kind ?? 'delay')
   const [h, setH] = useState(secs !== null ? part(Math.floor(secs / 3600)) : '')
@@ -32,6 +37,11 @@ export function ScheduleSheet({ label, action, initial, onDone, onCancel }: {
   const all = [0, 1, 2, 3, 4, 5, 6]
   const [atDays, setAtDays] = useState<number[]>(initial?.kind === 'at' ? (initial.days?.length ? initial.days : initial.daily ? all : []) : [])
   const [everyDays, setEveryDays] = useState<number[]>(initial?.kind === 'every' && initial.days?.length ? initial.days : all)
+  // After / before another schedule (r10).
+  const others = useSchedules(true).data ?? []
+  const [other, setOther] = useState(initial && isChained(initial) ? initial.scheduleId : '')
+  const [onlyIfOk, setOnlyIfOk] = useState(initial?.kind === 'after' && initial.onlyIfOk === true)
+  const nameOf = (id: string) => others.find((x) => x.id === id)?.label
   const [wake, setWake] = useState(initial?.wake === true)
   const [retry, setRetry] = useState(initial?.retry === true)
   const wakeNote = wakeWarning(useWakePolicy(wake).data)
@@ -43,7 +53,7 @@ export function ScheduleSheet({ label, action, initial, onDone, onCancel }: {
   const [input, setInput] = useState<InputScheduleAction | null>(isInputAction(action) ? action : null)
   const title = input ? inputLabel(input) : label
   const what = input ? inputProblem(input) : null
-  const trigger = buildTrigger(mode, h, m, s, time, mode === 'at' ? atDays : everyDays)
+  const trigger = buildTrigger(mode, h, m, s, time, mode === 'at' ? atDays : everyDays, { scheduleId: other, onlyIfOk })
   const problem = what ?? (typeof trigger === 'string' ? trigger : null)
 
   async function save() {
@@ -53,9 +63,10 @@ export function ScheduleSheet({ label, action, initial, onDone, onCancel }: {
     try {
       const final = input ?? (setsText && action.kind === 'control' ? { ...action, value: text } : action)
       await createSchedule(title, trigger, final, { wake, retry })
-      onDone(trigger.kind === 'every' ? `Scheduled every ${duration(trigger.seconds)}.` : 'Scheduled.')
+      onDone(trigger.kind === 'every' ? `Scheduled every ${duration(trigger.seconds)}.` : isChained(trigger) ? `Scheduled: ${describeTrigger(trigger, nameOf)}.` : 'Scheduled.')
     } catch (e) {
-      setError(e instanceof Error && e.name === 'NotAllowedError' ? 'Face ID was cancelled.' : 'Couldn’t schedule that. Try again.')
+      setError(e instanceof Error && e.name === 'NotAllowedError' ? 'Face ID was cancelled.'
+        : (e as { code?: string }).code === 'no-such-schedule' ? 'That schedule was deleted. Pick another.' : 'Couldn’t schedule that. Try again.')
       setBusy(false)
     }
   }
@@ -81,7 +92,7 @@ export function ScheduleSheet({ label, action, initial, onDone, onCancel }: {
         </label>
       )}
 
-      <div role="tablist" aria-label="When" className="mb-4 grid grid-cols-3 gap-1 rounded-xl bg-surface p-1">
+      <div role="tablist" aria-label="When" className="mb-4 grid grid-cols-5 gap-1 rounded-xl bg-surface p-1">
         {modes.map((x) => (
           <button
             key={x.id}
@@ -89,7 +100,7 @@ export function ScheduleSheet({ label, action, initial, onDone, onCancel }: {
             role="tab"
             aria-selected={mode === x.id}
             onClick={() => setMode(x.id)}
-            className={`min-h-9 rounded-lg text-[15px] font-medium transition-colors ${mode === x.id ? 'bg-card shadow-sm' : 'text-muted'}`}
+            className={`min-h-9 rounded-lg text-[14px] font-medium transition-colors ${mode === x.id ? 'bg-card shadow-sm' : 'text-muted'}`}
           >
             {x.label}
           </button>
@@ -104,6 +115,32 @@ export function ScheduleSheet({ label, action, initial, onDone, onCancel }: {
         </div>
       ) : (
         <div>
+          {(mode === 'after' || mode === 'before') && (
+            <div className="mb-3 space-y-3">
+              <label className="block px-1 text-xs text-muted">
+                {mode === 'after' ? 'After each run of' : 'Before each run of'}
+                <select
+                  value={other}
+                  onChange={(e) => setOther(e.target.value)}
+                  aria-label="The other schedule"
+                  className="mt-1 min-h-11 w-full rounded-xl bg-surface px-3 text-[16px] text-ink"
+                >
+                  <option value="">{others.length ? 'Choose a schedule…' : 'Nothing scheduled yet'}</option>
+                  {others.map((x) => <option key={x.id} value={x.id}>{x.label} — {describeTrigger(x.trigger, nameOf)}</option>)}
+                </select>
+              </label>
+              {mode === 'after' && (
+                <label className="flex items-center gap-3 px-1">
+                  <span className="flex-1">
+                    <span className="block text-[16px]">Only if it worked</span>
+                    <span className="block text-xs text-muted">Skips this when that run failed.</span>
+                  </span>
+                  <Switch label="Only if it worked" checked={onlyIfOk} onChange={setOnlyIfOk} />
+                </label>
+              )}
+              <p className="px-1 text-xs text-muted">{mode === 'after' ? 'How long after it ends (0 = straight away):' : 'How long before:'}</p>
+            </div>
+          )}
           <div className="grid grid-cols-3 gap-2">
             {[
               { name: 'Hours', value: h, set: setH },
@@ -124,7 +161,12 @@ export function ScheduleSheet({ label, action, initial, onDone, onCancel }: {
               </label>
             ))}
           </div>
-          <p className="mt-2 px-1 text-xs text-muted">{mode === 'every' ? 'Repeats until you pause or delete it.' : 'Runs once.'}</p>
+          <p className="mt-2 px-1 text-xs text-muted">
+            {mode === 'every' ? 'Repeats until you pause or delete it.'
+              : mode === 'after' ? 'Runs every time the other schedule has run — a workflow once it has finished.'
+                : mode === 'before' ? 'Runs ahead of every run of the other schedule, when that run is known at least this far ahead.'
+                  : 'Runs once.'}
+          </p>
           {mode === 'every' && <div className="mt-3"><DayPicker days={everyDays} onChange={setEveryDays} emptyText="Pick at least one day." /></div>}
         </div>
       )}

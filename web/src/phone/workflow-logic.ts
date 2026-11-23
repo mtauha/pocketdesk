@@ -5,7 +5,12 @@ import { inputLabel, inputProblem } from './schedule-logic'
 
 /** Pure workflow helpers (SPEC › workflows, r7): wording, editing the step tree, and the JSON editor's parser. */
 
-export interface Names { apps: { id: string; name: string }[]; workflows: { id: string; name: string }[] }
+export interface Names {
+  apps: { id: string; name: string }[]
+  workflows: { id: string; name: string }[]
+  /** Schedules by label, for a schedule that runs before or after another (r10). */
+  schedules?: { id: string; name: string }[]
+}
 
 // ---- the step tree -------------------------------------------------------------------------------------
 
@@ -562,10 +567,21 @@ export function readWorkflowDoc(value: unknown, names: Names): WorkflowDoc {
   }
 
   function schedule(v: unknown, path: string): ScheduleSpec {
-    const o = fields(v, path, ['kind', 'seconds', 'time', 'daily', 'days', 'wake', 'retry'])
-    const kind = pick(o.kind, `${path}.kind`, ['delay', 'at', 'every'] as const)
-    const flag = (k: 'wake' | 'retry') => (o[k] === undefined ? {} : typeof o[k] === 'boolean' ? (o[k] ? { [k]: true } : {}) : bad(`${path}.${k}`, 'should be true or false.'))
+    const o = fields(v, path, ['kind', 'seconds', 'time', 'daily', 'days', 'wake', 'retry', 'schedule', 'scheduleId', 'onlyIfOk'])
+    const kind = pick(o.kind, `${path}.kind`, ['delay', 'at', 'every', 'after', 'before'] as const)
+    const flag = (k: 'wake' | 'retry' | 'onlyIfOk') => (o[k] === undefined ? {} : typeof o[k] === 'boolean' ? (o[k] ? { [k]: true } : {}) : bad(`${path}.${k}`, 'should be true or false.'))
     const flags = { ...flag('wake'), ...flag('retry') }
+    if (kind === 'after' || kind === 'before') {
+      for (const k of ['time', 'daily', 'days'] as const) if (o[k] !== undefined) bad(`${path}.${k}`, `“${kind}” follows another schedule, so it has no ${k}.`)
+      const scheduleId = lookup(o, path, 'scheduleId', 'schedule', names.schedules ?? [], 'schedule')
+      if (kind === 'after') {
+        const after = o.seconds === undefined ? 0 : seconds(o.seconds, `${path}.seconds`, 0, MAX_SECONDS)
+        return { kind, scheduleId, ...(after ? { seconds: after } : {}), ...flag('onlyIfOk'), ...flags }
+      }
+      if (o.onlyIfOk !== undefined) bad(`${path}.onlyIfOk`, 'only “after” can wait for the other run to work.')
+      return { kind, scheduleId, seconds: seconds(o.seconds, `${path}.seconds`, MIN_EVERY_SECONDS, MAX_SECONDS), ...flags }
+    }
+    for (const k of ['schedule', 'scheduleId', 'onlyIfOk'] as const) if (o[k] !== undefined) bad(`${path}.${k}`, 'only “after” and “before” follow another schedule.')
     if (kind === 'delay' && o.days !== undefined) bad(`${path}.days`, 'a delay runs once; use "at" or "every" to pick days.')
     const all = o.days === undefined ? null : dayList(o.days, `${path}.days`).sort((a, b) => a - b)
     const days = all && all.length < 7 ? { days: all } : {}
@@ -635,9 +651,13 @@ export function toJson(doc: WorkflowDoc, names: Names): string {
     return words === 'Weekdays' ? 'weekdays' : words === 'Weekends' ? 'weekends' : [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => dayNames[d]!.toLowerCase())
   }
   const s = doc.schedule
+  const other = (id: string) => (unique(names.schedules ?? [], id) !== undefined ? { schedule: unique(names.schedules ?? [], id) } : { scheduleId: id })
   const schedule = s && (s.kind === 'at'
     ? { ...s, days: dayWords(s.days) }
-    : s.kind === 'every' ? { ...s, seconds: formatDuration(s.seconds), days: dayWords(s.days) } : { ...s, seconds: formatDuration(s.seconds) })
+    : s.kind === 'every' ? { ...s, seconds: formatDuration(s.seconds), days: dayWords(s.days) }
+      : s.kind === 'after' || s.kind === 'before'
+        ? (({ kind, scheduleId, seconds: secs, ...rest }) => ({ kind, ...other(scheduleId), ...(secs ? { seconds: formatDuration(secs) } : {}), ...rest }))(s)
+        : { ...s, seconds: formatDuration(s.seconds) })
   return JSON.stringify({ name: doc.name, steps: doc.steps.map(step), ...(schedule ? { schedule } : {}) }, null, 2)
 }
 

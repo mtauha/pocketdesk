@@ -16,7 +16,7 @@ public sealed record WorkflowRunView(string Id, string Label, string? ScheduleId
 /// </summary>
 public sealed class WorkflowEngine(
     WorkflowStore library, ScheduleStore schedules, LaptopActions laptop, AllowlistStore allowlist, RemoteAccessState remote,
-    AuditLog audit, TimeProvider time)
+    AuditLog audit, TimeProvider time, ScheduleChains chains)
 {
     public const int MaxRuns = 5;
     public const int MaxExecuted = 10_000;
@@ -264,6 +264,7 @@ public sealed class WorkflowEngine(
         if (!_runs.Remove(run)) return;
         audit.Write("workflow.end", run.Label, result);
         if (run.ScheduleId is not { } id) return;
+        chains.Finished(id, result, time.GetUtcNow()); // what runs after it (r10) sees the run's own result
         // A schedule that retries tries again in a minute (SPEC › schedule-options, r8), unless it was paused meanwhile.
         // (A one-off is already marked done when its run starts — no next run — but it wasn't paused.)
         if (schedules.Find(id) is { Retry: true } s && (s.Enabled || s.NextRun is null))

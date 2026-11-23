@@ -104,6 +104,21 @@ describe('readWorkflowDoc', () => {
     expect(toJson(doc, names)).toContain('"retry": true')
   })
 
+  it('reads a schedule that runs before or after another, by its name', () => {
+    const withSchedules: Names = { ...names, schedules: [{ id: 's1', name: 'Backup' }] }
+    const after = readWorkflowDoc({ steps: [{ kind: 'stop' }], schedule: { kind: 'after', schedule: 'backup', onlyIfOk: true } }, withSchedules)
+    expect(after.schedule).toEqual({ kind: 'after', scheduleId: 's1', onlyIfOk: true })
+    expect(toJson(after, withSchedules)).toContain('"schedule": "Backup"')
+    const before = readWorkflowDoc({ steps: [{ kind: 'stop' }], schedule: { kind: 'before', scheduleId: 's1', seconds: '10m' } }, withSchedules)
+    expect(before.schedule).toEqual({ kind: 'before', scheduleId: 's1', seconds: 600 })
+    expect(checkJson(toJson(before, withSchedules), withSchedules)).toEqual({ ok: true, doc: before })
+    const err = (v: unknown) => { try { readWorkflowDoc({ steps: [{ kind: 'stop' }], schedule: v }, withSchedules); return null } catch (e) { return (e as Error).message } }
+    expect(err({ kind: 'before', schedule: 'Backup' })).toMatch(/^schedule\.seconds/)
+    expect(err({ kind: 'after', schedule: 'Nope' })).toMatch(/no allowed schedule is called/)
+    expect(err({ kind: 'after', schedule: 'Backup', days: 'weekdays' })).toMatch(/has no days/)
+    expect(err({ kind: 'every', seconds: 60, schedule: 'Backup' })).toMatch(/only “after” and “before”/)
+  })
+
   it('accepts a bare list and the laptop’s nulls', () => {
     expect(readWorkflowDoc([{ kind: 'stop', seconds: null }], names).steps).toEqual([{ kind: 'stop' }])
   })

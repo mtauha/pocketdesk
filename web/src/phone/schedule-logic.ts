@@ -6,13 +6,18 @@ import type { Control, ControlAction } from '../lib/api/windows'
 
 /** Pure scheduling helpers for the phone screens (tested on their own). */
 
-export type Mode = 'delay' | 'at' | 'every'
+export type Mode = 'delay' | 'at' | 'every' | 'after' | 'before'
+
+/** The other schedule for *after* / *before* (r10). */
+export interface Chain { scheduleId: string; onlyIfOk: boolean }
 
 /**
  * The trigger the form describes, or why it isn't valid yet. Pure, so it's tested on its own. `days` (r9): on *At*,
  * none = once and all seven = every day; on *Every*, the days it may run on (all seven = any day).
  */
-export function buildTrigger(mode: Mode, h: string, m: string, s: string, time: string, days: number[]): ScheduleTrigger | string {
+export function buildTrigger(
+  mode: Mode, h: string, m: string, s: string, time: string, days: number[], chain: Chain = { scheduleId: '', onlyIfOk: false },
+): ScheduleTrigger | string {
   const some = days.length > 0 && days.length < 7 ? [...days].sort((a, b) => a - b) : null
   if (mode === 'at') {
     if (!/^\d{2}:\d{2}(:\d{2})?$/.test(time)) return 'Pick a time.'
@@ -24,6 +29,12 @@ export function buildTrigger(mode: Mode, h: string, m: string, s: string, time: 
   if (parts.some((p) => !Number.isInteger(p) || p < 0)) return 'Use whole numbers.'
   const seconds = parts[0]! * 3600 + parts[1]! * 60 + parts[2]!
   if (seconds > MAX_SECONDS) return 'At most 7 days.'
+  if (mode === 'after' || mode === 'before') {
+    if (!chain.scheduleId) return 'Pick the other schedule.'
+    if (mode === 'after') return { kind: 'after', scheduleId: chain.scheduleId, seconds, ...(chain.onlyIfOk ? { onlyIfOk: true } : {}) }
+    if (seconds < MIN_EVERY_SECONDS) return `At least ${MIN_EVERY_SECONDS} seconds before.`
+    return { kind: 'before', scheduleId: chain.scheduleId, seconds }
+  }
   if (mode === 'every' && seconds < MIN_EVERY_SECONDS) return `At least every ${MIN_EVERY_SECONDS} seconds.`
   if (seconds < 1) return 'Set how long to wait.'
   return mode === 'every' && some ? { kind: mode, seconds, days: some } : { kind: mode, seconds }
@@ -36,7 +47,7 @@ export const HEADS_UP_MS = 15_000
 export function upcoming(schedules: Schedule[] | undefined, now: number): { schedule: Schedule; ms: number } | null {
   let best: { schedule: Schedule; ms: number } | null = null
   for (const s of schedules ?? []) {
-    if (!s.enabled || !s.nextRun) continue
+    if (!s.enabled || !s.nextRun || (s.skipUntil && Date.parse(s.skipUntil) > Date.parse(s.nextRun))) continue
     const ms = Date.parse(s.nextRun) - now
     if (ms > 0 && ms <= HEADS_UP_MS && (!best || ms < best.ms)) best = { schedule: s, ms }
   }

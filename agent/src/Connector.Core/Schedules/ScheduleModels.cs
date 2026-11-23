@@ -7,10 +7,21 @@ namespace Connector.Core.Schedules;
 /// <summary>
 /// When a schedule fires (SPEC › schedules). <c>delay</c>: once, <see cref="Seconds"/> after it was created ·
 /// <c>at</c>: once at the next <see cref="Time"/> (laptop local time), or every day when <see cref="Daily"/> ·
-/// <c>every</c>: repeatedly, every <see cref="Seconds"/>.
+/// <c>every</c>: repeatedly, every <see cref="Seconds"/> ·
+/// <c>after</c> (r10): <see cref="Seconds"/> (0 = straight away) after each run of schedule <see cref="ScheduleId"/> ends —
+/// only when it worked if <see cref="OnlyIfOk"/> · <c>before</c> (r10): <see cref="Seconds"/> before each run of
+/// <see cref="ScheduleId"/>.
 /// </summary>
-public sealed record ScheduleTrigger(string Kind, int? Seconds = null, string? Time = null, bool Daily = false, IReadOnlyList<int>? Days = null)
+public sealed record ScheduleTrigger(
+    string Kind, int? Seconds = null, string? Time = null, bool Daily = false, IReadOnlyList<int>? Days = null,
+    string? ScheduleId = null, bool OnlyIfOk = false)
 {
+    /// <summary>Runs around another schedule's runs rather than by the clock (SPEC › schedule-chains, r10).</summary>
+    public bool Chained => Kind is "after" or "before";
+
+    /// <summary>Runs more than once — the only kind you can skip days of.</summary>
+    public bool Recurs => Kind == "every" || Repeats || Chained;
+
     /// <summary>The days it may run on (0 = Sunday), or null for any day (SPEC › schedule-days, r9).</summary>
     public IReadOnlySet<DayOfWeek>? Allowed => Days is { Count: > 0 and < 7 } d ? d.Select(x => (DayOfWeek)x).ToHashSet() : null;
 
@@ -43,7 +54,10 @@ public sealed record ScheduleOptions(bool Wake, bool Retry);
 public sealed record Schedule(
     string Id, string Label, ScheduleTrigger Trigger, ScheduleAction Action, bool Enabled, DateTimeOffset Created,
     DateTimeOffset? NextRun, DateTimeOffset? LastRun, string? LastResult, int Runs,
-    bool Wake = false, bool Retry = false, DateTimeOffset? RetryFrom = null);
+    bool Wake = false, bool Retry = false, DateTimeOffset? RetryFrom = null, DateTimeOffset? SkipUntil = null);
+
+/// <summary>Skip today and the next <see cref="Days"/> − 1 days (SPEC › schedule-skip, r10).</summary>
+public sealed record ScheduleSkip(int Days);
 
 /// <summary>Checks a schedule before it is saved, and its permission again before every run.</summary>
 public static class ScheduleRules
@@ -71,11 +85,13 @@ public static class ScheduleRules
         if (request.Label is { Length: > MaxLabel }) return "bad-label";
         var t = request.Trigger;
         if (t is null) return "bad-trigger";
-        var triggerOk = t.Kind switch
+        var triggerOk = (t.Chained ? !string.IsNullOrEmpty(t.ScheduleId) : t.ScheduleId is null) && t.Kind switch
         {
             "delay" => t.Seconds is >= 1 and <= MaxSeconds && t.Days is null, // runs once
             "every" => t.Seconds is >= MinEverySeconds and <= MaxSeconds && ValidDays(t.Days),
             "at" => ParseTime(t.Time) is not null && ValidDays(t.Days),
+            "after" => t.Seconds is null or (>= 0 and <= MaxSeconds) && t.Days is null && t.Time is null,
+            "before" => t.Seconds is >= MinEverySeconds and <= MaxSeconds && t.Days is null && t.Time is null,
             _ => false,
         };
         if (!triggerOk) return "bad-trigger";
@@ -147,6 +163,22 @@ public static class ScheduleClock
 
     /// <summary>Wake schedules: the wake timer fires this long before the run.</summary>
     public static readonly TimeSpan WakeLead = TimeSpan.FromSeconds(60);
+
+    /// <summary>When a new (or resumed) schedule runs first; null for one that waits for another schedule.</summary>
+    public static DateTimeOffset? Start(ScheduleTrigger trigger, DateTimeOffset now, TimeZoneInfo zone) =>
+        trigger.Chained ? null : First(trigger, now, zone);
+
+    /// <summary>Midnight (laptop time) <paramref name="days"/> days after today's: when a skip ends.</summary>
+    public static DateTimeOffset SkipEnd(DateTimeOffset now, int days, TimeZoneInfo zone) =>
+        Local(TimeZoneInfo.ConvertTime(now, zone).Date.AddDays(days), zone);
+
+    /// <summary>The first run at or after <paramref name="skipUntil"/> for a clock schedule; null for a chained one.</summary>
+    public static DateTimeOffset? FirstFrom(ScheduleTrigger trigger, DateTimeOffset skipUntil, TimeZoneInfo zone) => trigger.Kind switch
+    {
+        "every" => OnAllowedDay(skipUntil, trigger.Allowed, zone),
+        "at" => NextAt(ScheduleRules.ParseTime(trigger.Time)!.Value, skipUntil.AddTicks(-1), zone, trigger.Allowed),
+        _ => null,
+    };
 
     public static DateTimeOffset First(ScheduleTrigger trigger, DateTimeOffset now, TimeZoneInfo zone) => trigger.Kind switch
     {

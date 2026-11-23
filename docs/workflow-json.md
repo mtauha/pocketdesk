@@ -115,13 +115,17 @@ Every condition has `"kind"` and an optional `"not": true`, which turns the answ
 | `delay` | `seconds`: duration 1 s – 7 d. Runs once, that long after you schedule it. |
 | `at` | `time`; `daily` (false). Runs once at the next occurrence, or every day if `daily`. |
 | `every` | `seconds`: duration 10 s – 7 d. Repeats. |
+| `after` | `schedule` (another schedule's label) or `scheduleId`; `seconds`: duration 0 s – 7 d (default 0); `onlyIfOk` (false). Runs that long after **each** run of the other schedule ends. With `onlyIfOk`, only after runs that worked. |
+| `before` | `schedule` or `scheduleId`; `seconds`: duration 10 s – 7 d. Runs that long before **each** run of the other schedule. |
 
 **Days** (`at` and `every`): `"days"` is `"weekdays"`, `"weekends"`, `"every day"`, or a list of day names or numbers (`["mon", "wed"]`, `[1, 3]`, where 0 = Sunday). Laptop time.
 - `at` with days repeats at that time on those days. Without days it runs once, unless `daily` is true.
 - `every` with days only runs on those days. A time that lands on another day moves to 00:00 of the next chosen day.
 - On the phone, days read as "Weekdays", "Weekends", "Every day", a range for three or more days in a row ("Mon–Wed", "Sat–Mon"), or a list ("Mon, Wed, Fri").
 
-Both kinds also take two options, off unless written:
+`after` and `before` take no `time`, `daily` or `days`. Example: `{"kind": "after", "schedule": "Clock out", "seconds": "2m", "onlyIfOk": true}`.
+
+Every kind also takes two options, off unless written:
 - `"wake": true`: wake the laptop for it (see 2.9).
 - `"retry": true`: keep retrying until it works (see 2.9).
 
@@ -193,6 +197,10 @@ The editor uses this only to **fill in** the Schedule sheet. Nothing is schedule
 - A schedule that references a saved workflow runs **whatever that workflow says at the time it runs**. Editing the workflow changes its schedules. A saved workflow that a schedule or another workflow uses can't be deleted.
 - A run more than 60 s late, for example because the laptop was asleep, is missed, not run late, unless the schedule retries (2.9). `every` never catches up in a burst.
 - While a scheduled workflow runs, its schedule shows "running". When the run ends, that becomes the result.
+- **`after`** starts its countdown when the other schedule's run ends: a workflow when it finishes, a single action when it's done. Skips, misses and pauses aren't runs. Between runs it waits.
+- **`before`** follows the other schedule's next run. If that run is set closer than the `before` time (for example it was just created), that one is passed over; the next one counts. Pausing the other schedule makes it wait.
+- A schedule that others run before or after can't be deleted until those are deleted.
+- **Skipping** (phone only, from the schedule's sheet): *Today* or *Until Mon …* moves the next run past those days, laptop time. Stopping a skip needs Face ID.
 
 ### 2.9 Waking the laptop and retrying (per schedule, off by default)
 - **`wake`.** Connector sets a Windows wake timer for one minute before the run, and keeps the laptop from sleeping from 90 s before until the run is done. For a workflow, that means until it ends, for at most 1 hour.

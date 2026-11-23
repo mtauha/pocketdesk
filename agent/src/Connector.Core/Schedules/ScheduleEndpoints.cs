@@ -33,9 +33,13 @@ public static class ScheduleEndpoints
                 return Results.Json(new { error = "bad-action" }, statusCode: StatusCodes.Status400BadRequest);
             }
             if (store.Count() >= ScheduleRules.MaxSchedules) return Results.Json(new { error = "too-many" }, statusCode: StatusCodes.Status409Conflict);
+            if (body.Trigger.Chained && store.Find(body.Trigger.ScheduleId!) is null)
+            {
+                return Results.Json(new { error = "no-such-schedule" }, statusCode: StatusCodes.Status400BadRequest);
+            }
             var now = time.GetUtcNow();
             var label = string.IsNullOrWhiteSpace(body.Label) ? "Schedule" : body.Label.Trim();
-            var schedule = store.Add(label, body.Trigger, body.Action, now, ScheduleClock.First(body.Trigger, now, ScheduleRunner.Zone), body.Wake, body.Retry);
+            var schedule = store.Add(label, body.Trigger, body.Action, now, ScheduleClock.Start(body.Trigger, now, ScheduleRunner.Zone), body.Wake, body.Retry);
             audit.Write("schedule.create", label, Options("ok", body.Wake, body.Retry), SessionId(http));
             return Results.Json(schedule);
         }).RequireCapability(Capability.Schedules).RequireStepUp();
@@ -67,14 +71,41 @@ public static class ScheduleEndpoints
             if (store.Find(id) is not { } s) return Results.NotFound();
             var stepsOk = !s.Action.IsWorkflow || (WorkflowRules.StepsOf(s.Action, library.Find) is { } steps && WorkflowRules.Allowed(steps, allowlist, library.Find));
             if (!ScheduleRules.Allowed(s.Action, allowlist) || !stepsOk) return Results.Json(new { error = "not-allowed" }, statusCode: StatusCodes.Status409Conflict);
-            store.Resume(id, ScheduleClock.First(s.Trigger, time.GetUtcNow(), ScheduleRunner.Zone));
+            store.Resume(id, ScheduleClock.Start(s.Trigger, time.GetUtcNow(), ScheduleRunner.Zone));
             audit.Write("schedule.resume", s.Label, "ok", SessionId(http));
+            return Results.Json(new { ok = true });
+        }).RequireCapability(Capability.Schedules).RequireStepUp();
+
+        // Skipping only takes runs away, so it needs no Face ID (SPEC › schedule-skip, r10).
+        g.MapPost("/{id}/skip", (string id, ScheduleSkip body, HttpContext http, ScheduleStore store, AuditLog audit, TimeProvider time) =>
+        {
+            if (store.Find(id) is not { } s) return Results.NotFound();
+            if (body.Days is < 1 or > 7) return Results.Json(new { error = "bad-days" }, statusCode: StatusCodes.Status400BadRequest);
+            if (!s.Enabled || !s.Trigger.Recurs) return Results.Json(new { error = "cannot-skip" }, statusCode: StatusCodes.Status409Conflict);
+            var until = ScheduleClock.SkipEnd(time.GetUtcNow(), body.Days, ScheduleRunner.Zone);
+            // A chained schedule keeps a run already planned after the skip; the rest wait for the next one.
+            var next = s.Trigger.Chained ? (s.NextRun is { } n && n >= until ? n : null) : ScheduleClock.FirstFrom(s.Trigger, until, ScheduleRunner.Zone);
+            store.Skip(id, until, next);
+            audit.Write("schedule.skip", s.Label, $"ok; until {until:yyyy-MM-dd HH:mm zzz}", SessionId(http));
+            return Results.Json(new { ok = true, until });
+        }).RequireCapability(Capability.Schedules);
+
+        // Stopping a skip puts runs back: Face ID, like resuming.
+        g.MapPost("/{id}/unskip", (string id, HttpContext http, ScheduleStore store, AuditLog audit, TimeProvider time) =>
+        {
+            if (store.Find(id) is not { } s) return Results.NotFound();
+            if (s.SkipUntil is null) return Results.Json(new { ok = true });
+            var next = s.Trigger.Chained ? s.NextRun : ScheduleClock.Start(s.Trigger, time.GetUtcNow(), ScheduleRunner.Zone);
+            store.Skip(id, null, s.Enabled ? next : s.NextRun);
+            audit.Write("schedule.unskip", s.Label, "ok", SessionId(http));
             return Results.Json(new { ok = true });
         }).RequireCapability(Capability.Schedules).RequireStepUp();
 
         g.MapPost("/{id}/delete", (string id, HttpContext http, ScheduleStore store, AuditLog audit) =>
         {
             if (store.Find(id) is not { } s) return Results.NotFound();
+            // Schedules that run before or after it would wait forever: delete those first.
+            if (store.ChainedTo(id).Count > 0) return Results.Json(new { error = "in-use", by = store.ChainedTo(id).Select(x => x.Label) }, statusCode: StatusCodes.Status409Conflict);
             store.Delete(id);
             audit.Write("schedule.delete", s.Label, "ok", SessionId(http));
             return Results.Json(new { ok = true });

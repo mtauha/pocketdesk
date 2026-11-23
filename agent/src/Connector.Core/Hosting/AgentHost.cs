@@ -86,6 +86,7 @@ public static class AgentHost
 
         builder.Services.AddSingleton<Connector.Core.Phone.PhoneSync>();
         builder.Services.AddSingleton<Connector.Core.Schedules.ScheduleStore>();
+        builder.Services.AddSingleton<Connector.Core.Schedules.ScheduleChains>();
         builder.Services.AddSingleton<Connector.Core.Schedules.WorkflowStore>();
         builder.Services.AddSingleton<Connector.Core.Schedules.LaptopActions>();
         builder.Services.AddSingleton<Connector.Core.Schedules.WorkflowEngine>();

@@ -101,6 +101,10 @@ public sealed class Database
         ALTER TABLE schedules ADD COLUMN retry INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE schedules ADD COLUMN retry_from TEXT NULL;
         """,
+        // v8: skipping days (SPEC › schedule-skip, r10). Runs before skip_until don't happen.
+        """
+        ALTER TABLE schedules ADD COLUMN skip_until TEXT NULL;
+        """,
     ];
 
     private readonly string _connectionString;

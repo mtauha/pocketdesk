@@ -2,8 +2,8 @@ import { useState } from 'react'
 import type { Step } from '../lib/api/workflows'
 import { useApps, useSystem } from '../lib/api/phone'
 import {
-  deleteSchedule, describeTrigger, pauseSchedule, resumeSchedule, scheduleStatus, setScheduleOptions, systemActionCapability, systemActionLabels,
-  useSchedules, useWakePolicy, wakeWarning,
+  deleteSchedule, describeTrigger, isChained, pauseSchedule, recurs, resumeSchedule, scheduleStatus, setScheduleOptions, skipChoices, skipSchedule,
+  skipText, systemActionCapability, systemActionLabels, unskipSchedule, useSchedules, useWakePolicy, wakeWarning,
   type Schedule, type ScheduleAction, type SystemActionName,
 } from '../lib/api/schedules'
 import { useNow } from '../lib/use-now'
@@ -37,6 +37,7 @@ export function SchedulesScreen() {
   const [notice, setNotice] = useState<Notice>(null)
 
   const can = (name: string) => system.data?.capabilities[name] === true
+  const nameOf = (id: string) => schedules.data?.find((s) => s.id === id)?.label
   const systemActions = (Object.keys(systemActionLabels) as SystemActionName[]).filter((n) => can(systemActionCapability[n]))
 
   return (
@@ -71,10 +72,11 @@ export function SchedulesScreen() {
               <Row key={s.id} chevron onClick={() => setOpen(s)}>
                 <div className="flex items-center gap-2">
                   <p className="min-w-0 truncate text-[17px] font-medium">{s.label}</p>
-                  {!s.enabled && s.nextRun && <Badge>Paused</Badge>}
+                  {!s.enabled && (s.nextRun || isChained(s.trigger)) && <Badge>Paused</Badge>}
+                  {s.enabled && skipText(s, now) && <Badge>Skipped</Badge>}
                 </div>
                 <p className="mt-0.5 truncate text-sm text-muted">
-                  {describeTrigger(s.trigger)}{s.wake ? ' · wakes' : ''}{s.retry ? ' · retries' : ''} · <span className="tabular-nums">{scheduleStatus(s, now)}</span>
+                  {describeTrigger(s.trigger, nameOf)}{s.wake ? ' · wakes' : ''}{s.retry ? ' · retries' : ''} · <span className="tabular-nums">{scheduleStatus(s, now)}</span>
                 </p>
               </Row>
             ))}
@@ -133,16 +135,19 @@ export function SchedulesScreen() {
           onDone={(text) => { setCreating(null); setNotice({ tone: 'ok', text }) }}
         />
       )}
-      {open && <ManageSheet schedule={schedules.data?.find((s) => s.id === open.id) ?? open} now={now} onClose={() => setOpen(null)} onNotice={setNotice} />}
+      {open && <ManageSheet schedule={schedules.data?.find((s) => s.id === open.id) ?? open} now={now} nameOf={nameOf} onClose={() => setOpen(null)} onNotice={setNotice} />}
     </>
   )
 }
 
-function ManageSheet({ schedule: s, now, onClose, onNotice }: { schedule: Schedule; now: number; onClose: () => void; onNotice: (n: Notice) => void }) {
+function ManageSheet({ schedule: s, now, nameOf, onClose, onNotice }: {
+  schedule: Schedule; now: number; nameOf: (id: string) => string | undefined; onClose: () => void; onNotice: (n: Notice) => void
+}) {
   const [busy, setBusy] = useState('')
   const wakeNote = wakeWarning(useWakePolicy(s.wake).data)
-  const paused = !s.enabled && s.nextRun !== null
-  const finished = !s.enabled && s.nextRun === null
+  const paused = !s.enabled && (s.nextRun !== null || isChained(s.trigger))
+  const finished = !s.enabled && !paused
+  const skipping = skipText(s, now)
 
   async function run(label: string, work: () => Promise<unknown>, done: string, close = true) {
     setBusy(label)
@@ -160,7 +165,7 @@ function ManageSheet({ schedule: s, now, onClose, onNotice }: { schedule: Schedu
   return (
     <Sheet labelledBy="manage-title" onDismiss={onClose}>
       <h2 id="manage-title" className="text-center text-lg font-semibold [overflow-wrap:anywhere]">{s.label}</h2>
-      <p className="mt-1 text-center text-[15px] text-muted">{describeTrigger(s.trigger)}</p>
+      <p className="mt-1 text-center text-[15px] text-muted">{describeTrigger(s.trigger, nameOf)}</p>
       <p className="mt-1 mb-5 text-center text-[15px] tabular-nums">{scheduleStatus(s, now)}</p>
       {s.lastRun && (
         <p className="mb-4 text-center text-xs text-muted">
@@ -186,6 +191,31 @@ function ManageSheet({ schedule: s, now, onClose, onNotice }: { schedule: Schedu
           {s.wake && wakeNote && <p className="text-xs text-danger">{wakeNote}</p>}
         </div>
       )}
+      {s.enabled && recurs(s.trigger) && (
+        <div className="mb-4 rounded-xl bg-surface px-3 py-3">
+          <p className="text-[16px]">{skipping ? `${skipping}.` : 'Skip'}</p>
+          <p className="mb-2 text-xs text-muted">{skipping ? 'It runs again after that, as usual.' : 'Days are the laptop’s. The day named is when it runs again.'}</p>
+          {skipping ? (
+            <Button variant="secondary" disabled={busy !== ''} onClick={() => void run('unskip', () => unskipSchedule(s.id), 'Not skipping any more.', false)}>
+              {busy === 'unskip' ? 'Waiting for Face ID…' : 'Stop skipping (Face ID)'}
+            </Button>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {skipChoices(new Date(now).getDay()).map((c) => (
+                <button
+                  key={c.days}
+                  type="button"
+                  disabled={busy !== ''}
+                  onClick={() => void run('skip', () => skipSchedule(s.id, c.days), c.days === 1 ? 'Skipped today.' : `Skipped — ${c.label.toLowerCase()}.`, false)}
+                  className="min-h-9 rounded-full bg-card px-3 text-[15px] font-medium shadow-sm"
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       <div className="space-y-2.5">
         {!finished && (paused ? (
           <Button disabled={busy !== ''} onClick={() => void run('resume', () => resumeSchedule(s.id), 'Resumed.')}>
@@ -203,7 +233,17 @@ function ManageSheet({ schedule: s, now, onClose, onNotice }: { schedule: Schedu
             {(s.action as { workflowId?: string | null }).workflowId ? 'Edit the workflow' : 'Open steps in the editor'}
           </Button>
         )}
-        <Button variant="danger" disabled={busy !== ''} onClick={() => void run('delete', () => deleteSchedule(s.id), 'Deleted.')}>Delete</Button>
+        <Button variant="danger" disabled={busy !== ''} onClick={() => {
+          setBusy('delete')
+          deleteSchedule(s.id).then(
+            () => { onNotice({ tone: 'ok', text: 'Deleted.' }); onClose() },
+            (e: unknown) => {
+              const inUse = (e as { code?: string } | null)?.code === 'in-use'
+              onNotice({ tone: 'warn', text: inUse ? 'Other schedules run before or after this one. Delete those first.' : 'That didn’t work. Try again.' })
+              setBusy('')
+            },
+          )
+        }}>Delete</Button>
         <Button variant="secondary" className="border-transparent" onClick={onClose}>Close</Button>
       </div>
     </Sheet>

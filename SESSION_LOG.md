@@ -108,6 +108,13 @@ Schedules were always on the laptop (SQLite `schedules` table, run by Connector)
 - **Retry:** `ScheduleClock.Plan` is shared by the runner and the workflow engine. A late run runs within 24 h; failures retry every 60 s until ok, the next regular run, or 24 h. The owner's own off switches are not retried.
 - **Not verified:** a real wake from sleep on this Modern Standby laptop. To check: plug in, schedule "Lock in 5 min" with Wake on, sleep the laptop, and look at Activity afterwards.
 
+## Days, chains and skipping (r9, r10, 2026-11-22/23) — built, needs the iPhone
+
+- **r9 days:** `days` on `at` / `every`; worded "Weekdays", "Mon–Wed", "Sat–Mon".
+- **r10 chains:** triggers `after` / `before` another schedule. `Schedules/ScheduleChains.cs`: `Finished` is called by the runner (single actions) and the engine's `End` (workflows); `PlanBefore` runs at the start of every `RunDue`. Chained schedules stay enabled with no next run while waiting (`Record(..., waits: true)`). Deleting a schedule others follow → 409 `in-use`.
+- **r10 skip:** `skip_until` (migration v8); `/skip {days}` (no Face ID) moves the next run past it; `/unskip` needs Face ID.
+- The flaky `Session_ends_are_audited…` test raced the background sweeper; it now asserts the outcome only.
+
 ## How to build, run, deploy
 
 ```

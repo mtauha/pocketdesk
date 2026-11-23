@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ApiError } from '../lib/api/client'
 import { useApps, useSystem } from '../lib/api/phone'
-import type { ScheduleAction, ScheduleSpec } from '../lib/api/schedules'
+import { useSchedules, type ScheduleAction, type ScheduleSpec } from '../lib/api/schedules'
 import { deleteWorkflow, runWorkflow, saveWorkflow, updateWorkflow, useWorkflows, type Step, type Workflow } from '../lib/api/workflows'
 import { navigate } from '../lib/router'
 import { clearSeed, peekSeed } from './workflow-seed'
@@ -48,7 +48,11 @@ function Editor({ saved, library }: { saved: Workflow | null; library: Workflow[
   const [notice, setNotice] = useState<Notice>(null)
   useEffect(() => clearSeed, [])
 
-  const names: Names = useMemo(() => ({ apps: apps.data ?? [], workflows: library }), [apps.data, library])
+  const scheduleList = useSchedules(true).data
+  const names: Names = useMemo(
+    () => ({ apps: apps.data ?? [], workflows: library, schedules: (scheduleList ?? []).map((s) => ({ id: s.id, name: s.label })) }),
+    [apps.data, library, scheduleList],
+  )
   const can = (c: string) => system.data?.capabilities[c] === true
   const ctx: StepContext = { names, apps: apps.data ?? [], workflows: library, selfId: saved?.id ?? null, can }
   const jsonCheck = tab === 'json' ? checkJson(json, names) : null

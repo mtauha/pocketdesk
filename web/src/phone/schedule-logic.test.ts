@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countdown, describeDays, describeTrigger, duration, scheduleStatus, wakeWarning, type Schedule } from '../lib/api/schedules'
+import { countdown, describeDays, describeTrigger, duration, scheduleStatus, skipChoices, skipText, wakeWarning, type Schedule } from '../lib/api/schedules'
 import type { Control } from '../lib/api/windows'
 import { buildTrigger, inputLabel, inputProblem, scheduleFor, upcoming } from './schedule-logic'
 
@@ -150,5 +150,45 @@ describe('keyboard and mouse schedules', () => {
     expect(inputProblem({ kind: 'key', name: '' })).toBe('Choose a key.')
     expect(inputProblem({ kind: 'scroll', action: 'up', amount: 0 })).toMatch(/notches/)
     expect(inputProblem({ kind: 'click', name: 'middle', action: 'click' })).toBeNull()
+  })
+})
+
+describe('before / after another schedule, and skipping (r10)', () => {
+  const nameOf = (id: string) => ({ a: 'Backup' } as Record<string, string>)[id]
+
+  it('builds chained triggers', () => {
+    const chain = { scheduleId: 'a', onlyIfOk: true }
+    expect(buildTrigger('after', '', '', '', '', [], chain)).toEqual({ kind: 'after', scheduleId: 'a', seconds: 0, onlyIfOk: true })
+    expect(buildTrigger('before', '', '10', '', '', [], chain)).toEqual({ kind: 'before', scheduleId: 'a', seconds: 600 })
+    expect(buildTrigger('before', '', '', '5', '', [], chain)).toMatch(/at least 10 seconds/i)
+    expect(buildTrigger('after', '', '5', '', '', [])).toBe('Pick the other schedule.')
+  })
+
+  it('says what it follows', () => {
+    expect(describeTrigger({ kind: 'after', scheduleId: 'a', seconds: 0 }, nameOf)).toBe('Right after “Backup”')
+    expect(describeTrigger({ kind: 'after', scheduleId: 'a', seconds: 300, onlyIfOk: true }, nameOf)).toBe('5 min after “Backup” · if it worked')
+    expect(describeTrigger({ kind: 'before', scheduleId: 'a', seconds: 600 }, nameOf)).toBe('10 min before “Backup”')
+    expect(describeTrigger({ kind: 'before', scheduleId: 'gone', seconds: 600 }, nameOf)).toBe('10 min before a deleted schedule')
+  })
+
+  it('a waiting chained schedule is waiting, and pausing it shows', () => {
+    const s: Schedule = { ...base, trigger: { kind: 'after', scheduleId: 'a' }, nextRun: null }
+    expect(scheduleStatus(s, 0)).toBe('Waiting for the other schedule')
+    expect(scheduleStatus({ ...s, enabled: false }, 0)).toBe('Paused')
+  })
+
+  it('offers today, then the days it can run again on', () => {
+    const fri = skipChoices(5)
+    expect(fri.map((c) => c.label)).toEqual(['Today', 'Until Sun', 'Until Mon', 'Until Tue', 'Until Wed', 'Until Thu', 'Until next Fri'])
+    expect(fri.find((c) => c.label === 'Until Mon')!.days).toBe(3)
+  })
+
+  it('says how long it skips', () => {
+    const now = new Date(2026, 10, 20, 12, 0).getTime() // Friday, phone time
+    expect(skipText({ skipUntil: new Date(2026, 10, 21).toISOString() }, now)).toBe('Skipped today')
+    expect(skipText({ skipUntil: new Date(2026, 10, 23).toISOString() }, now)).toBe('Skipped until Mon')
+    expect(skipText({ skipUntil: new Date(2026, 10, 19).toISOString() }, now)).toBeNull()
+    const skipping = { ...base, skipUntil: new Date(2026, 10, 23).toISOString(), nextRun: new Date(2026, 10, 23, 9).toISOString() }
+    expect(scheduleStatus(skipping, now)).toBe('Skipped until Mon · next in 2 d 21 h')
   })
 })
