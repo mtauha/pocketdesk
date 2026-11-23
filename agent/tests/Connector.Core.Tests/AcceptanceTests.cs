@@ -96,7 +96,9 @@ public class AcceptanceTests
         Assert.Equal(0, sweeper.Sweep());
         time.Advance(TimeSpan.FromMinutes(1));
         using var check = await agent.SendAsync(TestAgent.Remote(HttpMethod.Get, "/api/auth/session", origin: null, session: session));
-        Assert.Equal(1, sweeper.Sweep());
+        // The agent's own sweep loop runs on a thread-pool task (and a real 30 s timer), so it may claim the lapsed
+        // session before this call does. Either way the session ends once and is audited once.
+        sweeper.Sweep();
         Assert.Equal(0, sweeper.Sweep());
 
         Assert.Contains("\"signedIn\":false", await check.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
