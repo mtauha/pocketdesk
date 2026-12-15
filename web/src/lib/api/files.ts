@@ -17,8 +17,8 @@ export const folderUrl = (root: string, path: string) =>
 export const joinPath = (dir: string, name: string) => (dir ? `${dir}/${name}` : name)
 
 /** Fetches a file in the background (never navigates — SPEC › files) and reports progress 0..1. */
-export async function downloadFile(root: string, path: string, onProgress: (fraction: number) => void): Promise<File> {
-  const response = await fetch(`/api/files/content?${query(root, path)}`, { headers: { 'X-User-Intent': '1' }, credentials: 'same-origin' })
+export async function downloadFile(root: string, path: string, onProgress: (fraction: number) => void, signal?: AbortSignal): Promise<File> {
+  const response = await fetch(`/api/files/content?${query(root, path)}`, { headers: { 'X-User-Intent': '1' }, credentials: 'same-origin', signal })
   if (!response.ok) throw new ApiError(response.status, `download failed with ${response.status}`)
   const total = Number(response.headers.get('Content-Length') ?? 0)
   const type = response.headers.get('Content-Type') ?? 'application/octet-stream'

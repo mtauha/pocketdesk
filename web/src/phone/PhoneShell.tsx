@@ -5,6 +5,7 @@ import { AppDetailScreen } from './AppScreen'
 import { AppsScreen, FilesScreen } from './screens'
 import { FolderScreen } from './FolderScreen'
 import { InputScreen } from './InputScreen'
+import { PreviewScreen } from './preview/PreviewScreen'
 import { SchedulesScreen } from './SchedulesScreen'
 import { WorkflowScreen } from './WorkflowScreen'
 import { UpcomingIsland } from './UpcomingIsland'
@@ -47,7 +48,7 @@ const tabs: { id: Tab; label: string; path: string; icon: ReactNode }[] = [
 ]
 
 function tabFor(path: string): Tab {
-  if (path.startsWith('/files')) return 'files'
+  if (path.startsWith('/files') || path.startsWith('/preview')) return 'files'
   if (path.startsWith('/system')) return 'system'
   return 'apps'
 }
@@ -60,9 +61,23 @@ export function PhoneShell({ onLock }: { onLock: () => void }) {
   const appMatch = /^\/apps\/([^/]+)$/.exec(path)
   const workflowMatch = /^\/system\/workflows\/([^/]+)$/.exec(path)
   const folderMatch = /^\/files\/([^/]+)((?:\/[^/]+)*)\/?$/.exec(path)
+  const previewMatch = /^\/preview\/([^/]+)((?:\/[^/]+)+)$/.exec(path)
 
   // Full screen: the trackpad needs every pixel, and a stray tab tap would end control.
   if (path === '/system/input') return <><InputScreen /><UpcomingIsland /></>
+  // Full screen too: the document gets the room the tab bar would take; back returns to its folder.
+  if (previewMatch) {
+    return (
+      <>
+        <PreviewScreen
+          key={path}
+          root={decodeURIComponent(previewMatch[1]!)}
+          path={previewMatch[2]!.split('/').filter(Boolean).map(decodeURIComponent).join('/')}
+        />
+        <UpcomingIsland />
+      </>
+    )
+  }
 
   return (
     <div className="mx-auto max-w-md pb-28">

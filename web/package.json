@@ -12,8 +12,13 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.107.1",
+    "dompurify": "^3.5.1",
+    "mammoth": "^1.13.1",
+    "marked": "^18.4.2",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "read-excel-file": "^9.3.28"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

@@ -420,45 +420,121 @@ describe('Files', () => {
     expect(location.pathname).toBe('/files/f1/Reports')
   })
 
-  it('hides upload and delete in read-only folders', async () => {
-    stubApi({ '/api/auth/session': signedIn, '/api/files?root=f1&path=': listing('read') })
-    history.replaceState(null, '', '/files/f1')
-    renderApp()
-
-    fireEvent.click(await screen.findByRole('button', { name: /q3\.txt/ }))
-
-    expect(screen.queryByRole('button', { name: 'Upload' })).not.toBeInTheDocument()
-    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save or share' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Recycle Bin/ })).not.toBeInTheDocument()
+  const listingWith = (mode: 'read' | 'read-write', ...files: { name: string; size: number }[]) => () => json({
+    root: { id: 'f1', name: 'Shared', mode },
+    path: '',
+    entries: files.map((f) => ({ name: f.name, kind: 'file', size: f.size, modified: '2026-11-11T09:00:00Z' })),
+    truncated: false,
   })
+  const text = (body: string) => () => new Response(body, { headers: { 'Content-Type': 'text/plain', 'Content-Length': String(body.length) } })
 
-  it('downloads in the background and hands the file to the share sheet', async () => {
-    const share = vi.fn(() => Promise.resolve())
-    vi.stubGlobal('navigator', Object.assign(Object.create(navigator) as Navigator, { canShare: () => true, share }))
+  it('opens a file full screen with its name, details and contents', async () => {
     stubApi({
       '/api/auth/session': signedIn,
       '/api/files?root=f1&path=': listing('read-write'),
-      '/api/files/content?root=f1&path=q3.txt': () => new Response('quarter three', { headers: { 'Content-Type': 'text/plain', 'Content-Length': '13' } }),
+      '/api/files/content?root=f1&path=q3.txt': text('quarter three\nsecond line'),
     })
     history.replaceState(null, '', '/files/f1')
     renderApp()
 
     fireEvent.click(await screen.findByRole('button', { name: /q3\.txt/ }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save or share' }))
+
+    expect(location.pathname).toBe('/preview/f1/q3.txt')
+    expect(await screen.findByRole('heading', { name: 'q3.txt' })).toBeInTheDocument()
+    expect(await screen.findByText('second line')).toBeInTheDocument()
+    expect(screen.getByText(/13 B/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Shared' })).toBeInTheDocument() // back to the folder
+    expect(screen.queryByRole('navigation', { name: 'Sections' })).not.toBeInTheDocument()
+  })
+
+  it('shares the previewed file without downloading it again', async () => {
+    const share = vi.fn(() => Promise.resolve())
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator) as Navigator, { canShare: () => true, share }))
+    const fetchMock = stubApi({
+      '/api/auth/session': signedIn,
+      '/api/files?root=f1&path=': listing('read-write'),
+      '/api/files/content?root=f1&path=q3.txt': text('quarter three'),
+    })
+    history.replaceState(null, '', '/preview/f1/q3.txt')
+    renderApp()
+
+    expect(await screen.findByText('quarter three')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Save or share' }))
 
     await waitFor(() => expect(share).toHaveBeenCalled())
     const [{ files }] = share.mock.calls[0] as unknown as [{ files: File[] }]
     expect(files[0]!.name).toBe('q3.txt')
     expect(await files[0]!.text()).toBe('quarter three')
-    expect(location.pathname).toBe('/files/f1')
+    expect(fetchMock.mock.calls.filter((c) => c[0] === '/api/files/content?root=f1&path=q3.txt')).toHaveLength(1)
+    expect(location.pathname).toBe('/preview/f1/q3.txt')
   })
 
-  it('confirms before moving a file to the Recycle Bin', async () => {
-    stubApi({ '/api/auth/session': signedIn, '/api/files?root=f1&path=': listing('read-write') })
+  it('shows Markdown as a document with a Source view', async () => {
+    stubApi({
+      '/api/auth/session': signedIn,
+      '/api/files?root=f1&path=': listingWith('read', { name: 'notes.md', size: 40 }),
+      '/api/files/content?root=f1&path=notes.md': text('# Weekly sync\n\n- ship it\n<script>alert(1)</script>'),
+    })
+    history.replaceState(null, '', '/preview/f1/notes.md')
+    const { container } = renderApp()
+
+    expect(await screen.findByRole('heading', { name: 'Weekly sync' })).toBeInTheDocument()
+    expect(screen.getByText('ship it')).toBeInTheDocument()
+    expect(container.querySelector('script')).toBeNull()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Source' }))
+    expect(screen.getByText('# Weekly sync')).toBeInTheDocument()
+  })
+
+  it('shows a CSV as a grid', async () => {
+    stubApi({
+      '/api/auth/session': signedIn,
+      '/api/files?root=f1&path=': listingWith('read', { name: 'costs.csv', size: 30 }),
+      '/api/files/content?root=f1&path=costs.csv': text('Item,Amount\n"Desk, oak",120\n'),
+    })
+    history.replaceState(null, '', '/preview/f1/costs.csv')
+    renderApp()
+
+    expect(await screen.findByRole('cell', { name: 'Desk, oak' })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: '120' })).toBeInTheDocument()
+  })
+
+  it('offers Save or share for files it cannot preview, without downloading them', async () => {
+    const fetchMock = stubApi({ '/api/auth/session': signedIn, '/api/files?root=f1&path=': listingWith('read', { name: 'setup.zip', size: 4096 }) })
+    history.replaceState(null, '', '/preview/f1/setup.zip')
+    renderApp()
+
+    expect(await screen.findByRole('heading', { name: 'No preview for .zip files' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Save or share' })).toHaveLength(2)
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).startsWith('/api/files/content'))).toBe(false)
+  })
+
+  it('does not download files too big to preview', async () => {
+    const fetchMock = stubApi({ '/api/auth/session': signedIn, '/api/files?root=f1&path=': listingWith('read', { name: 'scan.pdf', size: 90 * 1024 * 1024 }) })
+    history.replaceState(null, '', '/preview/f1/scan.pdf')
+    renderApp()
+
+    expect(await screen.findByRole('heading', { name: 'Too big to preview' })).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).startsWith('/api/files/content'))).toBe(false)
+  })
+
+  it('hides the Recycle Bin in read-only folders', async () => {
+    stubApi({ '/api/auth/session': signedIn, '/api/files?root=f1&path=': listing('read'), '/api/files/content?root=f1&path=q3.txt': text('quarter three') })
     history.replaceState(null, '', '/files/f1')
     renderApp()
 
     fireEvent.click(await screen.findByRole('button', { name: /q3\.txt/ }))
+
+    expect(await screen.findByRole('button', { name: 'Save or share' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
+  })
+
+  it('confirms before moving a file to the Recycle Bin', async () => {
+    stubApi({ '/api/auth/session': signedIn, '/api/files?root=f1&path=': listing('read-write'), '/api/files/content?root=f1&path=q3.txt': text('quarter three') })
+    history.replaceState(null, '', '/preview/f1/q3.txt')
+    renderApp()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Move to Recycle Bin' }))
 
     expect(screen.getByRole('alertdialog')).toHaveTextContent('restore it there')
