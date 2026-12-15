@@ -15,8 +15,6 @@ web/dev-dist/
 agent/src/Connector.Agent/wwwroot/
 
 # Local data, logs and captures (may contain device details)
-spikes/**/logs/
-spikes/slice-0/s4-passkey/creds.json
 *.pcap
 *.etl
 *.db
@@ -28,3 +26,6 @@ spikes/slice-0/s4-passkey/creds.json
 Thumbs.db
 .idea/
 .vscode/
+
+# Local spike experiments (not published)
+spikes/

@@ -1,8 +1,10 @@
 // Mobile Laptop Connector — tailnet policy ADDITIONS (merge into your existing policy; do not replace it).
-// Admin console → Access controls → JSON editor. Keep every existing section/rule for other-device.
+// Admin console → Access controls → JSON editor. Keep every existing section and rule for your other devices.
 //
-// The laptop is NOT tagged (tagging changes who owns the device), so it is named by its Tailscale IP below.
-// If it ever changes (Machines page → laptop), update "connector-laptop".
+// Replace the example addresses below with your own (Admin console → Machines):
+//   100.64.0.10  your laptop          100.64.0.30  your phone          100.64.0.50  any other device on your tailnet
+// The laptop is NOT tagged (tagging changes who owns the device), so it is named by its Tailscale IP. If that IP
+// ever changes, update "connector-laptop".
 //
 // The "tests" block is success criterion 5. Tailscale runs these tests every time you save the policy and refuses
 // to save if one fails, so saving is safe: a failure only tells you which existing rule still allows too much.
@@ -11,25 +13,25 @@
 //   {"src": ["*"], "dst": ["*"], "ip": ["*"]}  (grants)   or
 //   {"action": "accept", "src": ["*"], "dst": ["*:*"]}     (acls)
 // or a rule letting your own devices reach each other (e.g. autogroup:member → autogroup:self), the "deny" tests
-// below will fail until that rule is narrowed. Narrowing it may affect other-device — decide that deliberately.
+// below will fail until that rule is narrowed. Narrowing it may affect your other devices — decide that deliberately.
 {
   "hosts": {
-    "connector-laptop": "100.64.0.10", // laptop
-    "my-phone": "100.64.0.30",
+    "connector-laptop": "100.64.0.10",
+    "connector-phone": "100.64.0.30",
   },
 
   "grants": [
-    // The ONLY way into the laptop: the iPhone, on HTTPS (tailscale serve → agent on 127.0.0.1).
-    { "src": ["my-phone"], "dst": ["connector-laptop"], "ip": ["tcp:443"] },
+    // The ONLY way into the laptop: the phone, on HTTPS (tailscale serve → agent on 127.0.0.1).
+    { "src": ["connector-phone"], "dst": ["connector-laptop"], "ip": ["tcp:443"] },
     // Deliberately NO grant with the laptop as "src": nothing on the laptop can open a connection to the phone.
   ],
 
   "tests": [
     // Phone → laptop: HTTPS only.
     { "src": "100.64.0.30", "accept": ["100.64.0.10:443"], "deny": ["100.64.0.10:22", "100.64.0.10:3389", "100.64.0.10:47821"] },
-    // Laptop → phone: never.
+    // Laptop → phone: never. (62078 is the iPhone sync port; harmless to keep for an Android phone.)
     { "src": "100.64.0.10", "deny": ["100.64.0.30:443", "100.64.0.30:80", "100.64.0.30:62078"] },
-    // Any other tailnet device → laptop: never (other-device today, by IP so no tag needs to exist in the policy).
+    // Any other tailnet device → laptop: never (by IP, so no tag needs to exist in the policy). Repeat per device.
     { "src": "100.64.0.50", "deny": ["100.64.0.10:443", "100.64.0.10:22", "100.64.0.10:47821"] },
   ],
 }

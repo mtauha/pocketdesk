@@ -47,7 +47,7 @@ The Windows app's one job is the **allowlist**: nothing (app, folder, capability
 - **Unlocking a locked Windows session from the phone is NOT possible from a user-level app** — the lock screen is a secure desktop that rejects injected input. Typing the Windows password remotely would require a custom credential provider (system-level, security-critical). Deferred; see Not Doing.
 
 ## Key Assumptions to Validate
-- [x] **UI Automation works while the session is locked** — reads and actions succeeded during a short lock; long locks still to verify. See `spikes/uia-feasibility/FINDINGS.md`.
+- [x] **UI Automation works while the session is locked** — reads and actions succeeded during a short lock; long locks still to verify.
 - [x] **Claude Desktop exposes a usable UIA tree** — yes, after a Chromium accessibility warm-up (32 actionable controls incl. Prompt, Stop, model picker).
 - [x] **Workfolio exposes usable controls** — yes (Clock out, Take a break, timer). Tray-minimized case still untested.
 - [ ] **PWA feels smooth** on mobile data — window stream and terminal latency over Tailscale.

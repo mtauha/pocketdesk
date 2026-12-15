@@ -1,10 +1,10 @@
 # Spec: Mobile Laptop Connector — v0.1
 
-Status: **Approved r3 (2026-11-16)** — review findings + user answers folded in · Sources: [docs/ideas/mobile-laptop-connector.md](docs/ideas/mobile-laptop-connector.md), [spikes/uia-feasibility/FINDINGS.md](spikes/uia-feasibility/FINDINGS.md)
+Status: **Approved r3 (2026-11-16)** — review findings + user answers folded in · Sources: [docs/ideas/mobile-laptop-connector.md](docs/ideas/mobile-laptop-connector.md)
 
 ## Assumptions (correct any of these before approval)
 1. Single user, one Windows 11 laptop, one phone (iPhone; Android from amendment r14). No multi-user, no multi-laptop in v0.1.
-2. Both devices are on the user's tailnet under the **same Tailscale account**: a laptop node and a phone node. The tailnet also has a tagged `other-device` whose existing access rules must be preserved. MagicDNS is on; **HTTPS certificates are not yet enabled** (setup step).
+2. Both devices are on the user's tailnet under the **same Tailscale account**: a laptop node and a phone node. The tailnet may have other devices (for example a tagged home server) whose existing access rules must be preserved. MagicDNS is on; **HTTPS certificates are not yet enabled** (setup step).
 3. Phone client is a home-screen **web app** in Safari on **iOS 26+** (the user's iPhone 15 runs iOS 26). No native app. Newer features are used as progressive enhancements; the baseline is iOS 26.0.
 4. Agent runs **as the logged-in user** (tray app, auto-start at logon), never as a Windows service. Apps running **elevated** (as admin) are unsupported — Windows (UIPI) blocks a non-elevated agent from driving them.
 5. **Power settings required on the laptop** (set during setup, verified by the agent): on AC power, *sleep = never*, *lid close = do nothing*, **turn off display = never**. **The display must stay on for remote access to work.** Slice 0 S5 found that on this Modern Standby laptop, display-off (even manual, even with sleep = never) enters standby immediately and suspends the agent. While remote access is enabled, the agent holds a `PowerRequestDisplayRequired` so the display can't time out, and the setup checks warn if any setting would turn the display off. *Lock* keeps the display on; the lid-closed case depends on S1b.
@@ -53,7 +53,7 @@ Window streaming/tap-through · Terminal · Processes · ~~push notifications~~ 
 
 ## `slice-0` — Feasibility Slice (do first)
 
-Throwaway code in `spikes/slice-0/`. Each item ends in a **go / no-go** recorded in `spikes/slice-0/FINDINGS.md`; this spec is updated with the results before module work starts.
+Each item ended in a **go / no-go**, and this spec was updated with the results before module work started. (The throwaway spike code and its findings log were not published; the outcomes are folded into this spec as "Slice 0 finding" notes.)
 
 | # | Question | How | If no-go |
 |---|---|---|---|
@@ -86,7 +86,7 @@ Desktop settings (WebView2) ──── host object / web messages (in-process,
 - **One network listener only.** There is no admin port; the settings window talks to the agent in-process through WebView2 host objects / `postMessage`. Nothing administrative is reachable over HTTP.
 - **The passkey session is the real gate.** `Tailscale-User-Login` must match the configured owner, but it is **defence in depth only**: Serve strips spoofed headers from network traffic, yet any local process can call the loopback port with a forged header.
 - Every request: exact `Host` match (`<laptop>.<tailnet>.ts.net`); every mutating request and WebSocket upgrade: exact `Origin` match. Forwarded-headers middleware trusts only loopback so Kestrel and Fido2 see the `https://` origin.
-- **Tailnet policy:** laptop tagged `tag:connector` (destination only). Grant **only the phone node** (a `hosts` alias with its Tailscale IP) → `tag:connector:443`. **No grants from `tag:connector` to anything** — the laptop needs no outbound tailnet access (it can still *answer* the phone; it just can never *start* a connection to it or any other device). Existing `other-device` rules are kept unchanged; the policy edit is shown to the user as a diff before applying. The phone is **not** tagged (Serve does not send identity headers for tagged sources). Policy-file `tests` assert both directions. **Funnel is never enabled** (Funnel traffic carries no identity).
+- **Tailnet policy:** laptop tagged `tag:connector` (destination only). Grant **only the phone node** (a `hosts` alias with its Tailscale IP) → `tag:connector:443`. **No grants from `tag:connector` to anything** — the laptop needs no outbound tailnet access (it can still *answer* the phone; it just can never *start* a connection to it or any other device). Existing rules for other devices are kept unchanged; the policy edit is shown to the user as a diff before applying. The phone is **not** tagged (Serve does not send identity headers for tagged sources). Policy-file `tests` assert both directions. **Funnel is never enabled** (Funnel traffic carries no identity).
 
 ---
 
@@ -356,7 +356,6 @@ web/
   e2e/                         → Playwright specs
 docs/ideas/                    → one-pagers
 docs/tailnet-policy.hujson     → reference tailnet policy incl. tests
-spikes/                        → throwaway experiments + findings (uia-feasibility, slice-0)
 SPEC.md                        → this file
 ```
 

@@ -1,0 +1,2 @@
+# A public VAPID test key in a unit test, not a secret (any commit that contains it).
+web/src/phone/ReminderSwitch.test.tsx:generic-api-key:7

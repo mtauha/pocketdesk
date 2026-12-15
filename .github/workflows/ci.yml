@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Web — install
+        run: npm --prefix web ci
+      - name: Web — lint
+        run: npm --prefix web run lint
+      - name: Web — test
+        run: npm --prefix web test
+      - name: Web — build (into the agent's wwwroot)
+        run: npm --prefix web run build
+
+      - name: Agent — build
+        run: dotnet build agent/Connector.slnx
+      - name: Agent — test
+        run: dotnet test --solution agent/Connector.slnx

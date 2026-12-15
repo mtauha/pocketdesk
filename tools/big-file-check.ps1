@@ -11,9 +11,9 @@
   4. -Clean removes the test files (only files this script created or the round trip produced).
 
 .EXAMPLE
-  .\tools\big-file-check.ps1 -Create -Folder D:\Projects
-  .\tools\big-file-check.ps1 -Verify -Folder D:\Projects
-  .\tools\big-file-check.ps1 -Clean  -Folder D:\Projects
+  .\tools\big-file-check.ps1 -Create -Folder $env:USERPROFILE\Documents
+  .\tools\big-file-check.ps1 -Verify -Folder $env:USERPROFILE\Documents
+  .\tools\big-file-check.ps1 -Clean  -Folder $env:USERPROFILE\Documents
 #>
 param(
     [Parameter(Mandatory)][string]$Folder,
