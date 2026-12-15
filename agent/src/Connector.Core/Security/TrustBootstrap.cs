@@ -7,7 +7,7 @@ namespace Connector.Core.Security;
 /// Derives the <see cref="TrustIdentity"/> from `tailscale status --json`.
 /// Host = this node's MagicDNS name. Owner = this node's account, unless the node is tagged
 /// (SPEC plans `tag:connector`; a tagged node's "user" is `tagged-devices`), in which case the owner is the
-/// single account that owns the untagged iOS peer(s). Anything ambiguous returns null ⇒ the user must confirm.
+/// single account that owns the untagged phone peer(s) (iOS or Android). Anything ambiguous returns null ⇒ the user must confirm.
 /// </summary>
 public static class TrustBootstrap
 {
@@ -28,7 +28,7 @@ public static class TrustBootstrap
             var owner = LoginOf(root, self);
             if (owner is null || owner == TaggedDevicesLogin)
             {
-                owner = SingleIosOwner(root);
+                owner = SinglePhoneOwner(root);
             }
             return owner is null ? null : new TrustIdentity(host.ToLowerInvariant(), owner);
         }
@@ -38,18 +38,22 @@ public static class TrustBootstrap
         }
     }
 
-    private static string? SingleIosOwner(JsonElement root)
+    private static string? SinglePhoneOwner(JsonElement root)
     {
         if (!root.TryGetProperty("Peer", out var peers) || peers.ValueKind != JsonValueKind.Object) return null;
         var owners = new HashSet<string>(StringComparer.Ordinal);
         foreach (var peer in peers.EnumerateObject())
         {
-            if (Str(peer.Value, "OS") != "iOS") continue;
+            if (!IsPhone(Str(peer.Value, "OS"))) continue;
             if (peer.Value.TryGetProperty("Tags", out var tags) && tags.ValueKind == JsonValueKind.Array && tags.GetArrayLength() > 0) continue;
             if (LoginOf(root, peer.Value) is { } login && login != TaggedDevicesLogin) owners.Add(login);
         }
         return owners.Count == 1 ? owners.First() : null;
     }
+
+    /// <summary>Tailscale's OS name for a phone: "iOS" or "android".</summary>
+    public static bool IsPhone(string? os) =>
+        string.Equals(os, "iOS", StringComparison.OrdinalIgnoreCase) || string.Equals(os, "android", StringComparison.OrdinalIgnoreCase);
 
     private static string? LoginOf(JsonElement root, JsonElement node)
     {

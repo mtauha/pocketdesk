@@ -11,6 +11,7 @@ import { Progress } from '../FolderScreen'
 import { FileBadge } from './FileBadge'
 import { ImageView } from './ImageView'
 import { Loading, TextFileView } from './TextView'
+import { platform } from '../../lib/platform'
 
 // Each viewer brings its own library, fetched the first time that kind of file is opened.
 const PdfView = lazy(() => import('./PdfView'))
@@ -258,7 +259,7 @@ function RecycleSheet({ name, details, onClose, onRecycle }: { name: string; det
       <div className="space-y-2.5">
         {confirming ? (
           <>
-            <Button variant="danger" disabled={busy} onClick={() => void moveToBin()}>Move to Recycle Bin with Face ID</Button>
+            <Button variant="danger" disabled={busy} onClick={() => void moveToBin()}>Move to Recycle Bin with {platform.unlock}</Button>
             <Button variant="secondary" className="border-transparent" disabled={busy} onClick={() => setConfirming(false)}>Cancel</Button>
           </>
         ) : (

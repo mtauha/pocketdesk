@@ -10,7 +10,7 @@ namespace Connector.Core.Push;
 
 /// <summary>
 /// The phone's opt-in for schedule reminders (SPEC › schedule-reminders). The capability gates everything (off → 404).
-/// No Face ID: it's the owner's own tap, and iOS asks for notification permission itself.
+/// No Face ID: it's the owner's own tap, and the phone asks for notification permission itself.
 /// </summary>
 public static class PushEndpoints
 {

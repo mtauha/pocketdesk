@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { pairing, type PairState } from '../lib/api/auth'
 import { Button } from '../ui/Button'
+import { platform } from '../lib/platform'
 
 type Phase = PairState | 'starting' | 'registering' | 'done' | 'error' | 'no-token'
 
@@ -63,9 +64,9 @@ export function PairScreen({ onDone }: { onDone: () => void }) {
         {(phase === 'confirmed' || phase === 'registering') && (
           <>
             <p className="font-medium">Confirmed</p>
-            <p className="mt-1 mb-3 text-muted">Create a passkey for this laptop. You'll use Face ID to unlock Connector.</p>
+            <p className="mt-1 mb-3 text-muted">Create a passkey for this laptop. You'll use {platform.unlock} to unlock Connector.</p>
             <Button onClick={createPasskey} disabled={phase === 'registering'}>
-              {phase === 'registering' ? 'Waiting for Face ID…' : 'Create passkey with Face ID'}
+              {phase === 'registering' ? `Waiting for ${platform.unlock}…` : `Create passkey with ${platform.unlock}`}
             </Button>
             {message && <p className="mt-2 text-sm text-danger">{message}</p>}
           </>
@@ -74,9 +75,9 @@ export function PairScreen({ onDone }: { onDone: () => void }) {
           <>
             <p className="font-medium text-ok">Paired</p>
             <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted">
-              <li>Tap ⋯ → Share → Add to Home Screen.</li>
-              <li>Open Connector from your Home Screen.</li>
-              <li>Unlock with Face ID.</li>
+              {platform.installSteps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
             </ol>
             <Button className="mt-4" variant="secondary" onClick={onDone}>
               Continue here

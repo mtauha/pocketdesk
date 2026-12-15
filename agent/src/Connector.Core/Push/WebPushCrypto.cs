@@ -8,7 +8,7 @@ namespace Connector.Core.Push;
 
 /// <summary>
 /// Web Push message encryption (RFC 8291, <c>aes128gcm</c> from RFC 8188) and VAPID signing (RFC 8292), with .NET
-/// built-ins only (SPEC › schedule-reminders). Apple's push service sees the endpoint, size and timing, never the text.
+/// built-ins only (SPEC › schedule-reminders). The push service (Apple, Google or Mozilla) sees the endpoint, size and timing, never the text.
 /// </summary>
 public static class WebPushCrypto
 {

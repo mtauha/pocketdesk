@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { pushSupported, turnOffReminders, turnOnReminders, usePushState } from '../lib/api/push'
 import { Switch } from '../ui/Switch'
 import { Group, Row } from './screens'
+import { platform } from '../lib/platform'
 
 /** "Remind me before runs": a notification on this iPhone ~15 s before a schedule runs (SPEC › schedule-reminders). */
 export function ReminderSwitch({ allowed }: { allowed: boolean }) {
@@ -23,7 +24,7 @@ export function ReminderSwitch({ allowed }: { allowed: boolean }) {
     } catch (e) {
       setProblem(
         e instanceof DOMException && e.name === 'NotAllowedError'
-          ? 'Notifications are off for Connector. Turn them on in iPhone Settings › Notifications.'
+          ? platform.notificationsOff
           : 'That didn’t work. Try again.',
       )
     } finally {

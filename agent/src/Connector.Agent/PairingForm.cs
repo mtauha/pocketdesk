@@ -36,10 +36,10 @@ internal sealed class PairingForm : Form
         WindowChrome.Apply(this);
         Font = new Font("Segoe UI", 10f);
 
-        var title = new Label { Text = "Scan with your iPhone camera", Font = new Font("Segoe UI Semibold", 14f), AutoSize = false, Height = 36, Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleCenter };
+        var title = new Label { Text = "Scan with your phone camera", Font = new Font("Segoe UI Semibold", 14f), AutoSize = false, Height = 36, Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleCenter };
         var hint = new Label
         {
-            Text = "Your iPhone must be connected to Tailscale. You'll be asked here to confirm the device before it can pair.",
+            Text = "Your phone (iPhone or Android) must be connected to Tailscale. You'll be asked here to confirm the device before it can pair.",
             AutoSize = false, Height = 48, Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleCenter, ForeColor = SystemColors.GrayText,
         };
         var qr = new PictureBox { Image = RenderQr(url), SizeMode = PictureBoxSizeMode.Zoom, Dock = DockStyle.Fill, Padding = new Padding(24) };
@@ -73,7 +73,7 @@ internal sealed class PairingForm : Form
         BeginInvoke(() =>
         {
             var answer = MessageBox.Show(this,
-                $"Pair this device with Connector?\n\n{request.DeviceLabel}\n\nOnly continue if this is your iPhone and you just scanned the code.",
+                $"Pair this device with Connector?\n\n{request.DeviceLabel}\n\nOnly continue if this is your phone and you just scanned the code.",
                 "Confirm pairing", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
             var confirmed = answer == DialogResult.Yes && _pairing.Confirm(_token);
             if (!confirmed) _pairing.Deny(_token);
@@ -91,7 +91,7 @@ internal sealed class PairingForm : Form
         {
             PairingState.WaitingForPhone => ($"Waiting for your phone… ({Math.Max(0, (int)remaining.TotalSeconds) / 60}:{Math.Max(0, (int)remaining.TotalSeconds) % 60:00} left)", SystemColors.ControlText),
             PairingState.AwaitingConfirmation => ("Confirm the device in the dialog.", SystemColors.ControlText),
-            PairingState.Confirmed => ("Confirmed. Finish on your phone with Face ID.", Color.FromArgb(31, 157, 85)),
+            PairingState.Confirmed => ("Confirmed. Finish on your phone with Face ID or fingerprint.", Color.FromArgb(31, 157, 85)),
             PairingState.Denied => ("Pairing refused.", Color.FromArgb(214, 69, 69)),
             PairingState.Completed => ("Paired ✓  On your phone: Share → Add to Home Screen.", Color.FromArgb(31, 157, 85)),
             _ => ("This code has expired. Close and start again.", SystemColors.GrayText),

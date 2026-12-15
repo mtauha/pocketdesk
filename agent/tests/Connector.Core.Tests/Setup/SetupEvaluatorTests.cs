@@ -199,6 +199,14 @@ public class SetupEvaluatorTests
     }
 
     [Fact]
+    public void Phone_ip_comes_from_android_peer_ipv4()
+    {
+        var status = System.Text.Json.JsonDocument.Parse(RunningStatus.Replace("\"OS\": \"iOS\"", "\"OS\": \"android\"")).RootElement;
+
+        Assert.Equal("100.64.0.30", SetupEvaluator.FindPhoneIp(status));
+    }
+
+    [Fact]
     public void Garbage_json_is_treated_as_unavailable()
     {
         var results = SetupEvaluator.Evaluate(Healthy() with { TailscaleStatusJson = "not json" });

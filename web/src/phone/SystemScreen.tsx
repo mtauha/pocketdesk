@@ -8,6 +8,7 @@ import { Sheet } from '../ui/Sheet'
 import { Switch } from '../ui/Switch'
 import { ScreenHeader } from './ScreenHeader'
 import { Badge, Group, Row } from './screens'
+import { platform } from '../lib/platform'
 
 type Notice = { tone: 'ok' | 'warn'; text: string } | null
 
@@ -22,7 +23,7 @@ interface Confirm {
 }
 
 const failure = (e: unknown) =>
-  e instanceof Error && e.name === 'NotAllowedError' ? 'Face ID was cancelled.' : 'That didn’t work. Try again.'
+  e instanceof Error && e.name === 'NotAllowedError' ? platform.cancelled : 'That didn’t work. Try again.'
 
 /** Lock, sleep, restart, shut down, keep awake and clipboard — only what's allowed in laptop settings (SPEC › system). */
 export function SystemScreen({ onLock }: { onLock: () => void }) {
@@ -96,7 +97,7 @@ export function SystemScreen({ onLock }: { onLock: () => void }) {
           {can('remote-input') && (
             <ActionRow
               label="Mouse & keyboard"
-              note="Use your iPhone as the laptop’s trackpad and keyboard."
+              note={`Use your ${platform.phone} as the laptop’s trackpad and keyboard.`}
               faceId
               busy={false}
               disabled={busy !== ''}
@@ -203,8 +204,8 @@ export function SystemScreen({ onLock }: { onLock: () => void }) {
                       <p className="max-h-48 overflow-y-auto rounded-lg bg-surface px-3 py-2 text-[15px] whitespace-pre-wrap [overflow-wrap:anywhere]">{clipboard.text}</p>
                       {clipboard.truncated && <p className="mt-1 text-xs text-muted">Shortened — the full text is very long.</p>}
                       <div className="mt-2 flex gap-2">
-                        <PillButton onClick={() => void navigator.clipboard.writeText(clipboard.text ?? '').then(() => setNotice({ tone: 'ok', text: 'Copied to your iPhone.' }), () => setNotice({ tone: 'warn', text: 'Couldn’t copy.' }))}>
-                          Copy to iPhone
+                        <PillButton onClick={() => void navigator.clipboard.writeText(clipboard.text ?? '').then(() => setNotice({ tone: 'ok', text: `Copied to your ${platform.phone}.` }), () => setNotice({ tone: 'warn', text: 'Couldn’t copy.' }))}>
+                          Copy to {platform.phone}
                         </PillButton>
                         <PillButton subtle onClick={() => setClipboard(null)}>Hide</PillButton>
                       </div>
@@ -212,7 +213,7 @@ export function SystemScreen({ onLock }: { onLock: () => void }) {
                   )}
                 </div>
               )}
-              <p className="mt-1.5 text-xs text-muted">Needs Face ID each time.</p>
+              <p className="mt-1.5 text-xs text-muted">Needs {platform.unlock} each time.</p>
             </div>
           )}
           {can('clipboard-write') && (
@@ -287,7 +288,7 @@ function ActionRow({ label, note, faceId, danger, busy, disabled, onClick }: {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <p className={`text-[17px] ${danger ? 'text-danger' : ''}`}>{label}</p>
-          {faceId && <Badge tone="accent">Face ID</Badge>}
+          {faceId && <Badge tone="accent">{platform.Unlock}</Badge>}
         </div>
         {(note || busy) && <p className="mt-0.5 text-sm text-muted">{busy ? 'Working…' : note}</p>}
       </div>
@@ -318,7 +319,7 @@ function ConfirmSheet({ confirm, onConfirm, onCancel }: { confirm: Confirm; onCo
       <p id="confirm-message" className="mt-2 mb-5 text-center text-[15px] text-muted">{confirm.message}</p>
       <div className="space-y-2.5">
         <Button variant={confirm.danger ? 'danger' : 'primary'} onClick={onConfirm}>
-          {confirm.faceId ? `${confirm.action} with Face ID` : confirm.action}
+          {confirm.faceId ? `${confirm.action} with ${platform.unlock}` : confirm.action}
         </Button>
         <Button variant="secondary" className="border-transparent" onClick={onCancel} autoFocus>Cancel</Button>
       </div>

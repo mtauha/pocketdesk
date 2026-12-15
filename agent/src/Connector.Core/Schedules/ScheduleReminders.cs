@@ -8,7 +8,7 @@ namespace Connector.Core.Schedules;
 /// <summary>
 /// A push notification on the phone about 15 s before a schedule runs (SPEC › schedule-reminders, amendment r6).
 /// At most once per occurrence; never for a run that would be skipped; never for fast repeating schedules.
-/// Delivery is Apple's and best effort — the run itself never waits for it.
+/// Delivery is the push service's (Apple's or Google's) and best effort — the run itself never waits for it.
 /// </summary>
 public sealed class ScheduleReminders(ScheduleStore store, AllowlistStore allowlist, RemoteAccessState remote, LockMonitor locks, PushSender sender, PushStore push)
 {

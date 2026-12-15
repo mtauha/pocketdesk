@@ -13,6 +13,7 @@ import { scheduleFor } from './schedule-logic'
 import { buildScreen } from './screen-layout'
 import { ScreenView } from './ScreenView'
 import { ScreenHeader } from './ScreenHeader'
+import { platform } from '../lib/platform'
 
 type Notice = { tone: 'ok' | 'warn'; text: string } | null
 
@@ -46,7 +47,7 @@ export function AppDetailScreen({ id }: { id: string }) {
     try {
       await work()
     } catch (e) {
-      setNotice({ tone: 'warn', text: e instanceof Error && e.name === 'NotAllowedError' ? 'Face ID was cancelled.' : 'That didn’t work. Try again.' })
+      setNotice({ tone: 'warn', text: e instanceof Error && e.name === 'NotAllowedError' ? platform.cancelled : 'That didn’t work. Try again.' })
     } finally {
       setBusy('')
     }
@@ -86,9 +87,9 @@ export function AppDetailScreen({ id }: { id: string }) {
 
       {faceIdRequired && (
         <Card>
-          <p className="mb-3 text-muted">{app.data?.name} is protected. Unlock it with Face ID to see and use its controls.</p>
+          <p className="mb-3 text-muted">{app.data?.name} is protected. Unlock it with {platform.unlock} to see and use its controls.</p>
           <Button disabled={busy !== ''} onClick={() => run('unlock', async () => { await unlockApp(id); await snapshot.refetch() })}>
-            {busy === 'unlock' ? 'Waiting for Face ID…' : 'Unlock with Face ID'}
+            {busy === 'unlock' ? `Waiting for ${platform.unlock}…` : `Unlock with ${platform.unlock}`}
           </Button>
         </Card>
       )}

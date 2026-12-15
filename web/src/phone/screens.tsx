@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useApps, useFolders } from '../lib/api/phone'
 import { navigate } from '../lib/router'
 import { ScreenHeader } from './ScreenHeader'
+import { platform } from '../lib/platform'
 
 export function Group({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
   return (
@@ -59,7 +60,7 @@ export function AppsScreen() {
             <div className="flex items-center gap-2">
               <span className={`h-2 w-2 shrink-0 rounded-full ${app.running ? 'bg-ok' : 'bg-muted/40'}`} />
               <p className="min-w-0 truncate text-[17px] font-medium">{app.name}</p>
-              {app.sensitive && <Badge tone="accent">Face ID</Badge>}
+              {app.sensitive && <Badge tone="accent">{platform.Unlock}</Badge>}
             </div>
             <p className="mt-0.5 truncate text-sm text-muted">
               {app.running ? (app.windows.length === 1 ? app.windows[0]!.title : `${app.windows.length} windows`) : 'Not running'}

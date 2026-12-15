@@ -15,6 +15,7 @@ import {
   branchesOf, branchLabel, checkJson, countSteps, describeStep, draftStep, getList, insertStep, JSON_EXAMPLE, moveStep, removeStep,
   replaceStep, stripNulls, toJson, treeProblem, type DraftStep, type ListPath, type Names,
 } from './workflow-logic'
+import { platform } from '../lib/platform'
 
 type Notice = { tone: 'ok' | 'warn'; text: string } | null
 type Editing = { path: ListPath; at: number; draft: DraftStep; existing: boolean } | null
@@ -126,10 +127,10 @@ function Editor({ saved, library }: { saved: Workflow | null; library: Workflow[
       <div className="space-y-2.5">
         {problem && <p role="status" className="text-center text-sm text-muted">{problem}</p>}
         <Button disabled={busy !== '' || problem !== null || (saved !== null && !dirty)} onClick={() => void save()}>
-          {busy === 'save' ? 'Waiting for Face ID…' : saved ? (dirty ? 'Save changes with Face ID' : 'Saved') : 'Save with Face ID'}
+          {busy === 'save' ? `Waiting for ${platform.unlock}…` : saved ? (dirty ? `Save changes with ${platform.unlock}` : 'Saved') : `Save with ${platform.unlock}`}
         </Button>
         <div className="grid grid-cols-2 gap-2.5">
-          <Button variant="secondary" disabled={busy !== '' || problem !== null} onClick={() => void run()}>{busy === 'run' ? 'Face ID…' : 'Run now'}</Button>
+          <Button variant="secondary" disabled={busy !== '' || problem !== null} onClick={() => void run()}>{busy === 'run' ? `${platform.Unlock}…` : 'Run now'}</Button>
           <Button variant="secondary" disabled={busy !== '' || problem !== null || (saved !== null && dirty)} onClick={() => setScheduling(true)}>Schedule…</Button>
         </div>
         <p className="px-2 text-center text-xs text-muted">
@@ -175,7 +176,7 @@ function Editor({ saved, library }: { saved: Workflow | null; library: Workflow[
 }
 
 function explain(e: unknown): string {
-  if (e instanceof Error && e.name === 'NotAllowedError') return 'Face ID was cancelled.'
+  if (e instanceof Error && e.name === 'NotAllowedError') return platform.cancelled
   if (e instanceof ApiError) {
     const body = e.body as { usedBy?: string[] } | undefined
     switch (e.code) {

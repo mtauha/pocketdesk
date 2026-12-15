@@ -5,6 +5,7 @@ import { navigate } from '../lib/router'
 import { Button } from '../ui/Button'
 import { echoBackspace, echoKey, echoText, type EchoPiece } from './echo'
 import { diffText, SENTINEL, TrackpadGestures, type PointerSink, type TouchPoint } from './trackpad'
+import { platform } from '../lib/platform'
 
 type Phase = 'idle' | 'starting' | 'connecting' | 'live' | 'ended'
 
@@ -128,7 +129,7 @@ export function InputScreen() {
     } catch (e) {
       setPhase('ended')
       setProblem(
-        e instanceof Error && e.name === 'NotAllowedError' ? 'Face ID was cancelled.'
+        e instanceof Error && e.name === 'NotAllowedError' ? platform.cancelled
           : e instanceof ApiError && e.status === 404 ? 'Mouse & keyboard isn’t allowed in the laptop’s settings.'
             : 'Couldn’t start. Try again.',
       )
@@ -272,11 +273,11 @@ export function InputScreen() {
           !typing && <p className="pointer-events-none px-8 text-center text-sm text-muted/70">Move with one finger · tap to click<br />Two fingers to scroll · two-finger tap to right-click</p>
         ) : (
           <div className="w-full max-w-xs px-6 text-center">
-            <p className="text-[17px] font-medium">Use your iPhone as the laptop’s trackpad and keyboard.</p>
+            <p className="text-[17px] font-medium">Use your {platform.phone} as the laptop’s trackpad and keyboard.</p>
             <p className="mt-2 text-sm text-muted">It can’t type on the Windows lock screen or into admin windows. It stops after 5 minutes without input.</p>
             {problem && <p className="mt-3 text-sm text-danger">{problem}</p>}
             <Button className="mt-5" disabled={phase === 'starting' || phase === 'connecting'} onClick={() => void start()}>
-              {phase === 'starting' ? 'Waiting for Face ID…' : phase === 'connecting' ? 'Connecting…' : phase === 'ended' ? 'Start again with Face ID' : 'Start with Face ID'}
+              {phase === 'starting' ? `Waiting for ${platform.unlock}…` : phase === 'connecting' ? 'Connecting…' : phase === 'ended' ? `Start again with ${platform.unlock}` : `Start with ${platform.unlock}`}
             </Button>
           </div>
         )}

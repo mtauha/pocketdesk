@@ -1,8 +1,9 @@
 import { ApiError } from '../lib/api/client'
+import { platform } from '../lib/platform'
 
 /** What to tell the user when an upload or a move to the Recycle Bin fails. */
 export const failure = (e: unknown) => {
-  if (e instanceof Error && e.name === 'NotAllowedError') return 'Face ID was cancelled.'
+  if (e instanceof Error && e.name === 'NotAllowedError') return platform.cancelled
   if (e instanceof ApiError) {
     if (e.code === 'too-big-for-recycle-bin') return 'Too big for the Recycle Bin, so it wasn’t deleted.'
     if (e.code === 'no-recycle-bin') return 'That drive has no Recycle Bin, so it wasn’t deleted.'

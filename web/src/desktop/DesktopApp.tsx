@@ -4,6 +4,7 @@ import { BridgeError, call } from '../lib/bridge'
 import { Switch } from '../ui/Switch'
 import { isProblem } from './activity'
 import type { AppView, AuditEntry, Capabilities, CheckResult, FolderMode, FolderView, OverviewView, RunningAppView } from './types'
+import { LAPTOP_UNLOCK } from '../lib/platform'
 
 type Section = 'overview' | 'apps' | 'folders' | 'capabilities' | 'export' | 'activity' | 'setup'
 
@@ -161,7 +162,7 @@ function Apps() {
   const candidates = running.data?.filter((r) => !r.allowed) ?? []
   return (
     <>
-      <Heading title="Apps" subtitle="Only these apps appear on your phone. Sensitive apps ask for Face ID before they open." />
+      <Heading title="Apps" subtitle={`Only these apps appear on your phone. Sensitive apps ask for ${LAPTOP_UNLOCK} before they open.`} />
       <Card>
         {allowed.isPending && <Empty>Loading…</Empty>}
         {allowed.data?.length === 0 && <Empty>No apps allowed yet. Add one below.</Empty>}
@@ -174,8 +175,8 @@ function Apps() {
                 <p className="truncate text-sm text-muted" title={app.detail}>{app.detail}</p>
               </div>
               <label className="flex items-center gap-2 text-sm text-muted">
-                Face ID
-                <Switch label={`Require Face ID for ${app.name}`} checked={app.sensitive} onChange={(sensitive) => update.mutate({ id: app.id, sensitive })} />
+                Sensitive
+                <Switch label={`Require ${LAPTOP_UNLOCK} for ${app.name}`} checked={app.sensitive} onChange={(sensitive) => update.mutate({ id: app.id, sensitive })} />
               </label>
               <SmallButton variant="danger" onClick={() => remove.mutate({ id: app.id })}>Remove</SmallButton>
             </li>
@@ -221,7 +222,7 @@ function Folders() {
     <>
       <Heading
         title="Folders"
-        subtitle="Your phone can browse and download from these folders. Uploads and deletes need read & write, and always ask for Face ID."
+        subtitle={`Your phone can browse and download from these folders. Uploads and deletes need read & write, and always ask for ${LAPTOP_UNLOCK}.`}
         action={<SmallButton variant="primary" onClick={() => add.mutate({ mode: 'read' })}>Add folder…</SmallButton>}
       />
       <Card>
@@ -256,12 +257,12 @@ const capabilityInfo: { name: string; label: string; note: string }[] = [
   { name: 'lock', label: 'Lock', note: 'Lock the laptop from your phone.' },
   { name: 'sleep', label: 'Sleep', note: 'You lose remote access until someone wakes the laptop.' },
   { name: 'keep-awake', label: 'Keep awake', note: 'Stop the laptop from sleeping or turning its display off.' },
-  { name: 'shutdown-restart', label: 'Shut down & restart', note: 'Asks for Face ID every time. Access returns only after you sign in on the laptop.' },
-  { name: 'clipboard-read', label: 'Read clipboard', note: 'Asks for Face ID every time — the clipboard can hold passwords.' },
+  { name: 'shutdown-restart', label: 'Shut down & restart', note: `Asks for ${LAPTOP_UNLOCK} every time. Access returns only after you sign in on the laptop.` },
+  { name: 'clipboard-read', label: 'Read clipboard', note: `Asks for ${LAPTOP_UNLOCK} every time — the clipboard can hold passwords.` },
   { name: 'clipboard-write', label: 'Send to clipboard', note: 'Put text from your phone on the laptop clipboard.' },
-  { name: 'schedules', label: 'Schedules', note: 'Your phone can set actions to run later or repeatedly. The laptop runs them even while the phone is away; each needs Face ID when it’s set, and still needs its own permission here.' },
-  { name: 'schedule-reminders', label: 'Schedule reminders', note: 'A notification on your iPhone about 15 seconds before a schedule runs, even when Connector is closed. Sent through Apple’s push service (encrypted; the lock screen shows the schedule’s name and time). Turn it on on the phone too.' },
-  { name: 'remote-input', label: 'Mouse & keyboard', note: 'Your phone becomes a trackpad and keyboard for this laptop — full control of whatever is on screen. Asks for Face ID each time it starts; the tray shows when it’s on.' },
+  { name: 'schedules', label: 'Schedules', note: `Your phone can set actions to run later or repeatedly. The laptop runs them even while the phone is away; each needs ${LAPTOP_UNLOCK} when it’s set, and still needs its own permission here.` },
+  { name: 'schedule-reminders', label: 'Schedule reminders', note: 'A notification on your phone about 15 seconds before a schedule runs, even when Connector is closed. Sent through the phone’s push service — Apple’s or Google’s (encrypted; the lock screen shows the schedule’s name and time). Turn it on on the phone too.' },
+  { name: 'remote-input', label: 'Mouse & keyboard', note: `Your phone becomes a trackpad and keyboard for this laptop — full control of whatever is on screen. Asks for ${LAPTOP_UNLOCK} each time it starts; the tray shows when it’s on.` },
 ]
 
 function CapabilitiesSection() {
@@ -329,7 +330,7 @@ function WorkflowExport() {
         <label className="flex items-center gap-4">
           <div className="flex-1">
             <p className="font-medium">Include text typed by steps</p>
-            <p className="text-sm text-muted">Off: text that workflows type or fill in shows as “&lt;hidden&gt;”. Control values, window contents and Face ID apps’ controls are never exported.</p>
+            <p className="text-sm text-muted">Off: text that workflows type or fill in shows as “&lt;hidden&gt;”. Control values, window contents and sensitive apps’ controls are never exported.</p>
           </div>
           <Switch label="Include text typed by steps" checked={includeText} onChange={setIncludeText} />
         </label>

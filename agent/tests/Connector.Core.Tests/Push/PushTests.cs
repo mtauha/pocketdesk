@@ -118,8 +118,14 @@ public class PushTests
     [InlineData("https://web.push.apple.com:8443/abc", "endpoint-not-allowed")]
     [InlineData("https://web.push.apple.com.evil.example/abc", "endpoint-not-allowed")]
     [InlineData("https://user@web.push.apple.com/abc", "endpoint-not-allowed")]
-    [InlineData("https://fcm.googleapis.com/fcm/send/abc", "endpoint-not-allowed")]
-    public void Only_apples_push_service_is_accepted(string endpoint, string? error)
+    [InlineData("https://fcm.googleapis.com/fcm/send/abc", null)]
+    [InlineData("https://FCM.googleapis.com/fcm/send/abc", null)]
+    [InlineData("https://updates.push.services.mozilla.com/wpush/v2/abc", null)]
+    [InlineData("http://fcm.googleapis.com/fcm/send/abc", "endpoint-not-allowed")]
+    [InlineData("https://fcm.googleapis.com.evil.example/abc", "endpoint-not-allowed")]
+    [InlineData("https://evil.googleapis.com/abc", "endpoint-not-allowed")]
+    [InlineData("https://push.example/abc", "endpoint-not-allowed")]
+    public void Only_known_push_services_are_accepted(string endpoint, string? error)
     {
         using var phone = new FakeBrowser();
         Assert.Equal(error, PushStore.Invalid(phone.Subscription(endpoint)));

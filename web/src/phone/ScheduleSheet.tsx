@@ -9,6 +9,7 @@ import { Switch } from '../ui/Switch'
 import { DayPicker } from './DayPicker'
 import { InputActionEditor } from './InputActionEditor'
 import { buildTrigger, inputLabel, inputProblem, type Mode } from './schedule-logic'
+import { platform } from '../lib/platform'
 
 const modes: { id: Mode; label: string }[] = [
   { id: 'delay', label: 'In' },
@@ -65,7 +66,7 @@ export function ScheduleSheet({ label, action, initial, onDone, onCancel }: {
       await createSchedule(title, trigger, final, { wake, retry })
       onDone(trigger.kind === 'every' ? `Scheduled every ${duration(trigger.seconds)}.` : isChained(trigger) ? `Scheduled: ${describeTrigger(trigger, nameOf)}.` : 'Scheduled.')
     } catch (e) {
-      setError(e instanceof Error && e.name === 'NotAllowedError' ? 'Face ID was cancelled.'
+      setError(e instanceof Error && e.name === 'NotAllowedError' ? platform.cancelled
         : (e as { code?: string }).code === 'no-such-schedule' ? 'That schedule was deleted. Pick another.' : 'Couldn’t schedule that. Try again.')
       setBusy(false)
     }
@@ -194,10 +195,10 @@ export function ScheduleSheet({ label, action, initial, onDone, onCancel }: {
       )}
 
       <div className="mt-5 space-y-2.5">
-        <Button disabled={busy || problem !== null} onClick={() => void save()}>{busy ? 'Waiting for Face ID…' : 'Schedule with Face ID'}</Button>
+        <Button disabled={busy || problem !== null} onClick={() => void save()}>{busy ? `Waiting for ${platform.unlock}…` : `Schedule with ${platform.unlock}`}</Button>
         <Button variant="secondary" className="border-transparent" onClick={onCancel}>Cancel</Button>
       </div>
-      <p className="mt-3 text-center text-xs text-muted">The laptop runs it, even while your iPhone is locked or away.</p>
+      <p className="mt-3 text-center text-xs text-muted">The laptop runs it, even while your {platform.phone} is locked or away.</p>
     </Sheet>
   )
 }

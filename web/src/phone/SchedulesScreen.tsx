@@ -20,6 +20,7 @@ import { ReminderSwitch } from './ReminderSwitch'
 import { ScheduleSheet } from './ScheduleSheet'
 import { ScreenHeader } from './ScreenHeader'
 import { Badge, Group, Row } from './screens'
+import { platform } from '../lib/platform'
 
 type Notice = { tone: 'ok' | 'warn'; text: string } | null
 
@@ -65,7 +66,7 @@ export function SchedulesScreen() {
               </Group>
             </>
           )}
-          <Group footer="The laptop runs these, even while your iPhone is locked or away. Times are the laptop’s.">
+          <Group footer={`The laptop runs these, even while your ${platform.phone} is locked or away. Times are the laptop’s.`}>
             {schedules.isPending && <p className="px-4 py-6 text-center text-muted">Loading…</p>}
             {schedules.data?.length === 0 && <p className="px-4 py-6 text-center text-muted">Nothing scheduled.</p>}
             {schedules.data?.map((s) => (
@@ -157,7 +158,7 @@ function ManageSheet({ schedule: s, now, nameOf, onClose, onNotice }: {
       if (close) onClose()
       else setBusy('')
     } catch (e) {
-      onNotice({ tone: 'warn', text: e instanceof Error && e.name === 'NotAllowedError' ? 'Face ID was cancelled.' : 'That didn’t work. Try again.' })
+      onNotice({ tone: 'warn', text: e instanceof Error && e.name === 'NotAllowedError' ? platform.cancelled : 'That didn’t work. Try again.' })
       setBusy('')
     }
   }
@@ -179,7 +180,7 @@ function ManageSheet({ schedule: s, now, nameOf, onClose, onNotice }: {
             { key: 'retry', label: 'Keep retrying until it works', on: s.retry, set: (v: boolean) => setScheduleOptions(s.id, s.wake, v) },
           ] as const).map((o) => (
             <label key={o.key} className="flex items-center gap-3">
-              <span className="flex-1 text-[16px]">{busy === o.key ? 'Waiting for Face ID…' : o.label}</span>
+              <span className="flex-1 text-[16px]">{busy === o.key ? `Waiting for ${platform.unlock}…` : o.label}</span>
               <Switch
                 label={o.label}
                 checked={o.on}
@@ -197,7 +198,7 @@ function ManageSheet({ schedule: s, now, nameOf, onClose, onNotice }: {
           <p className="mb-2 text-xs text-muted">{skipping ? 'It runs again after that, as usual.' : 'Days are the laptop’s. The day named is when it runs again.'}</p>
           {skipping ? (
             <Button variant="secondary" disabled={busy !== ''} onClick={() => void run('unskip', () => unskipSchedule(s.id), 'Not skipping any more.', false)}>
-              {busy === 'unskip' ? 'Waiting for Face ID…' : 'Stop skipping (Face ID)'}
+              {busy === 'unskip' ? `Waiting for ${platform.unlock}…` : `Stop skipping (${platform.unlock})`}
             </Button>
           ) : (
             <div className="flex flex-wrap gap-2">
@@ -219,7 +220,7 @@ function ManageSheet({ schedule: s, now, nameOf, onClose, onNotice }: {
       <div className="space-y-2.5">
         {!finished && (paused ? (
           <Button disabled={busy !== ''} onClick={() => void run('resume', () => resumeSchedule(s.id), 'Resumed.')}>
-            {busy === 'resume' ? 'Waiting for Face ID…' : 'Resume with Face ID'}
+            {busy === 'resume' ? `Waiting for ${platform.unlock}…` : `Resume with ${platform.unlock}`}
           </Button>
         ) : (
           <Button variant="secondary" disabled={busy !== ''} onClick={() => void run('pause', () => pauseSchedule(s.id), 'Paused.')}>Pause</Button>

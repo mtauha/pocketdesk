@@ -39,6 +39,8 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
+        // Shows schedule reminders where push isn't declarative (Android). See public/push-sw.js.
+        importScripts: ['/push-sw.js'],
       },
     }),
   ],

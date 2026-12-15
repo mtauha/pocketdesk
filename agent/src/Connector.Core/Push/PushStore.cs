@@ -18,8 +18,11 @@ public sealed class PushStore(SettingsStore settings)
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly Lock _gate = new();
 
-    /// <summary>Only Apple's Web Push service is accepted, so a session can never point the agent at another host.</summary>
-    public const string AllowedHost = "web.push.apple.com";
+    /// <summary>
+    /// Only these Web Push services are accepted, so a session can never point the agent at another host:
+    /// Apple's (iPhone), Google's FCM (Chrome, Edge and Samsung Internet on Android) and Mozilla's (Firefox).
+    /// </summary>
+    public static readonly IReadOnlyList<string> AllowedHosts = ["web.push.apple.com", "fcm.googleapis.com", "updates.push.services.mozilla.com"];
 
     /// <summary>The VAPID key pair, created on first use.</summary>
     public (string PublicKey, string PrivateKey) VapidKeys()
@@ -55,12 +58,12 @@ public sealed class PushStore(SettingsStore settings)
         return had;
     }
 
-    /// <summary>An https endpoint on Apple's push service and keys of the right sizes, or null.</summary>
+    /// <summary>An https endpoint on an allowed push service and keys of the right sizes, or null.</summary>
     public static string? Invalid(PushSubscription? s)
     {
         if (s?.Keys is null || string.IsNullOrEmpty(s.Endpoint)) return "bad-subscription";
         if (!Uri.TryCreate(s.Endpoint, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps
-            || !string.Equals(uri.Host, AllowedHost, StringComparison.OrdinalIgnoreCase) || !uri.IsDefaultPort || uri.UserInfo.Length > 0
+            || !AllowedHosts.Contains(uri.Host, StringComparer.OrdinalIgnoreCase) || !uri.IsDefaultPort || uri.UserInfo.Length > 0
             || s.Endpoint.Length > 1024)
         {
             return "endpoint-not-allowed";

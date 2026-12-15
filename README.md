@@ -1,6 +1,6 @@
 # Mobile Laptop Connector
 
-Control what you allow on your Windows laptop from your iPhone — any app's on-screen controls, files and system actions — over your private Tailscale network, one-way (phone → laptop only).
+Control what you allow on your Windows laptop from your iPhone or Android phone — any app's on-screen controls, files and system actions — over your private Tailscale network, one-way (phone → laptop only).
 
 - **What and why:** [SPEC.md](SPEC.md) (approved v0.1 spec) · [docs/ideas/mobile-laptop-connector.md](docs/ideas/mobile-laptop-connector.md)
 - **Progress:** [tasks/plan.md](tasks/plan.md) · [tasks/todo.md](tasks/todo.md)
@@ -16,8 +16,8 @@ Control what you allow on your Windows laptop from your iPhone — any app's on-
 
 ## Prerequisites
 - Windows 11, .NET 10 SDK, Node 24+
-- Tailscale on laptop and iPhone (same account), MagicDNS + HTTPS certificates enabled
-- On the laptop: Tailscale **Allow incoming connections** on, and a Windows Firewall rule allowing TCP 443 to `tailscaled.exe` from the iPhone (the tray's **Setup checks** shows exact commands)
+- Tailscale on laptop and phone (same account), MagicDNS + HTTPS certificates enabled
+- On the laptop: Tailscale **Allow incoming connections** on, and a Windows Firewall rule allowing TCP 443 to `tailscaled.exe` from the phone (the tray's **Setup checks** shows exact commands)
 
 ## Commands
 ```bash
@@ -32,7 +32,7 @@ dotnet build agent/Connector.slnx
 dotnet test --solution agent/Connector.slnx
 dotnet run --project agent/src/Connector.Agent
 
-# expose to the iPhone over the tailnet (HTTPS on <laptop>.<tailnet>.ts.net)
+# expose to the phone over the tailnet (HTTPS on <laptop>.<tailnet>.ts.net)
 tailscale serve --bg http://127.0.0.1:47821
 ```
 

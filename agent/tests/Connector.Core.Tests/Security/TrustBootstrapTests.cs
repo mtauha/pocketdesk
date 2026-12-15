@@ -50,6 +50,37 @@ public class TrustBootstrapTests
     }
 
     [Fact]
+    public void Tagged_laptop_uses_the_single_android_owner()
+    {
+        var json = TaggedLaptopWithPhone.Replace("\"a\": { \"OS\": \"iOS\",   \"UserID\": 111 }", "\"a\": { \"OS\": \"android\", \"UserID\": 111 }");
+
+        Assert.Equal("owner@example.com", TrustBootstrap.FromStatusJson(json)?.OwnerLogin);
+    }
+
+    [Fact]
+    public void Ios_and_android_phones_of_two_owners_are_ambiguous()
+    {
+        var json = TaggedLaptopWithPhone
+            .Replace("\"b\": { \"OS\": \"linux\", \"UserID\": 999, \"Tags\": [\"tag:server\"] }", "\"b\": { \"OS\": \"android\", \"UserID\": 222 }")
+            .Replace("\"999\": { \"LoginName\": \"tagged-devices\" }", "\"999\": { \"LoginName\": \"tagged-devices\" }, \"222\": { \"LoginName\": \"other@example.com\" }");
+
+        Assert.Null(TrustBootstrap.FromStatusJson(json));
+    }
+
+    [Theory]
+    [InlineData("iOS", true)]
+    [InlineData("android", true)]
+    [InlineData("Android", true)]
+    [InlineData("windows", false)]
+    [InlineData("linux", false)]
+    [InlineData("macOS", false)]
+    [InlineData(null, false)]
+    public void Only_ios_and_android_count_as_phones(string? os, bool phone)
+    {
+        Assert.Equal(phone, TrustBootstrap.IsPhone(os));
+    }
+
+    [Fact]
     public void Tagged_ios_peers_are_ignored()
     {
         var json = TaggedLaptopWithPhone.Replace("\"a\": { \"OS\": \"iOS\",   \"UserID\": 111 }", "\"a\": { \"OS\": \"iOS\", \"UserID\": 111, \"Tags\": [\"tag:x\"] }");

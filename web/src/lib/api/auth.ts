@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { credentialToJson, sha256Hex, toCreationOptions, toRequestOptions } from '../webauthn'
 import { api, ApiError } from './client'
+import { platform } from '../platform'
 
 export interface SessionInfo {
   signedIn: boolean
@@ -46,7 +47,7 @@ export async function withStepUp<T>(method: 'POST' | 'PUT' | 'DELETE', path: str
   const text = JSON.stringify(body ?? {})
   const options = await api.post<Record<string, unknown>>('/auth/step-up/options', { method, path: `/api${path}`, bodySha256: await sha256Hex(text) })
   const credential = (await navigator.credentials.get({ publicKey: toRequestOptions(options) })) as PublicKeyCredential | null
-  if (!credential) throw new Error('Face ID was cancelled')
+  if (!credential) throw new Error(platform.cancelled)
   const { stepUpToken } = await api.post<{ stepUpToken: string }>('/auth/step-up', { credential: credentialToJson(credential) })
   const response = await fetch(`/api${path}`, {
     method,

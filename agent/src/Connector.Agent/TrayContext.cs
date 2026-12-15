@@ -175,7 +175,7 @@ internal sealed class TrayContext : ApplicationContext
         services.GetRequiredService<Connector.Core.Schedules.WorkflowEngine>().StopAll("the phone was revoked");
         services.GetRequiredService<Connector.Core.Push.PushStore>().Delete();
         _audit.Write("pairing.revoke", null, $"ok; passkeys removed: {removed}; sessions ended: {ended}; schedules paused: {paused}");
-        _icon.ShowBalloonTip(4000, "Connector", "Phone removed. Delete the old passkey from your iPhone's Passwords app.", ToolTipIcon.Info);
+        _icon.ShowBalloonTip(4000, "Connector", "Phone removed. Delete the old passkey from your phone's password manager.", ToolTipIcon.Info);
     }
 
     private void ToggleAutoStart()

@@ -97,7 +97,7 @@ public static class SetupEvaluator
         if (match is not null) return new(id, title, CheckStatus.Pass, $"Rule '{match.Name}' allows TCP 443 to Tailscale.");
 
         var localIp = status is { } s ? FirstIPv4(s, "Self") : null;
-        var fix = "Admin PowerShell: New-NetFirewallRule -DisplayName \"Connector - Tailscale HTTPS from iPhone\" -Direction Inbound -Action Allow " +
+        var fix = "Admin PowerShell: New-NetFirewallRule -DisplayName \"Connector - Tailscale HTTPS from phone\" -Direction Inbound -Action Allow " +
                   "-Protocol TCP -LocalPort 443 -Program \"C:\\Program Files\\Tailscale\\tailscaled.exe\"" +
                   (localIp is null ? "" : $" -LocalAddress {localIp}") +
                   (phoneIp is null ? "" : $" -RemoteAddress {phoneIp}") +
@@ -133,13 +133,13 @@ public static class SetupEvaluator
         return false;
     }
 
-    /// <summary>First iOS peer's Tailscale IPv4 — used only to pre-fill fix commands until pairing pins the phone.</summary>
+    /// <summary>First phone peer's (iOS or Android) Tailscale IPv4 — used only to pre-fill fix commands until pairing pins the phone.</summary>
     internal static string? FindPhoneIp(JsonElement? status)
     {
         if (status is not { } s || !s.TryGetProperty("Peer", out var peers) || peers.ValueKind != JsonValueKind.Object) return null;
         foreach (var peer in peers.EnumerateObject())
         {
-            if (Str(peer.Value, "OS") == "iOS" && FirstIPv4(peer.Value) is { } ip) return ip;
+            if (Security.TrustBootstrap.IsPhone(Str(peer.Value, "OS")) && FirstIPv4(peer.Value) is { } ip) return ip;
         }
         return null;
     }

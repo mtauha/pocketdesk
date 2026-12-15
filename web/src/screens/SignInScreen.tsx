@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { signIn } from '../lib/api/auth'
 import { Button } from '../ui/Button'
+import { platform } from '../lib/platform'
 
 /** Locked state: one Face ID tap, plus passkey autofill on the field (conditional mediation). */
 export function SignInScreen({ onSignedIn }: { onSignedIn: () => void }) {
@@ -30,7 +31,7 @@ export function SignInScreen({ onSignedIn }: { onSignedIn: () => void }) {
       await signIn()
       onSignedIn()
     } catch (e) {
-      setError(e instanceof Error && e.name === 'NotAllowedError' ? 'Face ID was cancelled.' : "Couldn't unlock. Try again.")
+      setError(e instanceof Error && e.name === 'NotAllowedError' ? platform.cancelled : "Couldn't unlock. Try again.")
     } finally {
       setBusy(false)
     }
@@ -40,7 +41,7 @@ export function SignInScreen({ onSignedIn }: { onSignedIn: () => void }) {
     <section className="space-y-4">
       <h1 className="text-3xl font-semibold tracking-tight">Connector</h1>
       <div className="space-y-3 rounded-2xl bg-card p-4">
-        <p className="text-muted">Locked. Unlock with Face ID to control your laptop.</p>
+        <p className="text-muted">Locked. Unlock with {platform.unlock} to control your laptop.</p>
         <input
           aria-label="Passkey"
           autoComplete="username webauthn"
@@ -48,7 +49,7 @@ export function SignInScreen({ onSignedIn }: { onSignedIn: () => void }) {
           className="min-h-11 w-full rounded-xl border border-muted/40 bg-transparent px-3 text-[17px]"
         />
         <Button onClick={unlock} disabled={busy}>
-          {busy ? 'Waiting for Face ID…' : 'Unlock with Face ID'}
+          {busy ? `Waiting for ${platform.unlock}…` : `Unlock with ${platform.unlock}`}
         </Button>
         {error && <p className="text-sm text-danger">{error}</p>}
       </div>

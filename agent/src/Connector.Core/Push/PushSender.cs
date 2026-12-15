@@ -26,8 +26,10 @@ public sealed class HttpPushTransport : IPushTransport, IDisposable
 }
 
 /// <summary>
-/// Sends a declarative Web Push notification (iOS 18.4+) to the phone through Apple (SPEC › schedule-reminders): the
-/// laptop's only "call" to the phone, and it goes via Apple, never over the tailnet. Best effort: one try, no retries.
+/// Sends a declarative Web Push notification to the phone through its push service (SPEC › schedule-reminders): Apple
+/// for an iPhone, which shows it itself (iOS 18.4+); Google or Mozilla for Android, where the service worker shows it
+/// (web/public/push-sw.js, amendment r14). The laptop's only "call" to the phone, and it goes via the push service,
+/// never over the tailnet. Best effort: one try, no retries.
 /// </summary>
 public sealed class PushSender(PushStore store, IPushTransport transport, TrustSettings trust, AuditLog audit, TimeProvider time)
 {
@@ -44,7 +46,7 @@ public sealed class PushSender(PushStore store, IPushTransport transport, TrustS
 
         var payload = JsonSerializer.SerializeToUtf8Bytes(new
         {
-            web_push = 8030, // declarative: iOS shows it without running any page code
+            web_push = 8030, // declarative: iOS shows it without running any page code; Android's service worker reads it
             notification = new { title, body, navigate = identity.Origin + path, silent = false },
         });
         var (publicKey, privateKey) = store.VapidKeys();
@@ -69,7 +71,7 @@ public sealed class PushSender(PushStore store, IPushTransport transport, TrustS
             var status = await transport.PostAsync(request, timeout.Token);
             if (status is HttpStatusCode.NotFound or HttpStatusCode.Gone)
             {
-                // Apple says the subscription is gone (the phone turned it off or removed the app).
+                // The push service says the subscription is gone (the phone turned it off or removed the app).
                 if (store.Subscription?.Endpoint == sub.Endpoint) store.Delete();
                 audit.Write("push.expired", null, $"status {(int)status}");
                 result = "failed: subscription expired";
